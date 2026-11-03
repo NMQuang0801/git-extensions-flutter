@@ -1,0 +1,45 @@
+# Build & cài đặt trên macOS
+
+> **Không build được từ Windows.** Flutter macOS cần Mac + Xcode.
+> Máy bạn đang là Windows → dùng **GitHub Actions** (khuyên dùng) hoặc build trên Mac.
+
+## Cách 1 — GitHub Actions (không cần Mac)
+
+1. Push repo lên GitHub.
+2. Vào **Actions** → workflow **macOS release build** → **Run workflow**.
+3. Khi xong, mở job → **Artifacts** → tải `GitExtensions-macOS`.
+4. Trên Mac: giải nén → kéo `Git Extensions.app` vào **Applications**.
+5. Lần đầu mở: chuột phải app → **Open** (vì bản chưa ký Apple Developer).
+
+Tag `v1.0.0` cũng kích hoạt build và gắn file vào GitHub Release.
+
+## Cách 2 — Build trên máy Mac
+
+Yêu cầu: macOS, Xcode (App Store), Flutter stable, `git`.
+
+```bash
+cd git-extensions-flutter
+flutter doctor   # macOS toolchain phải OK
+chmod +x tool/build_macos.sh
+./tool/build_macos.sh
+```
+
+Kết quả:
+
+- `build/macos/Build/Products/Release/Git Extensions.app`
+- `dist/GitExtensions-macOS-v*.zip`
+
+Cài: giải nén zip → kéo app vào `/Applications`.
+
+DMG (tuỳ chọn):
+
+```bash
+brew install create-dmg
+./tool/build_macos.sh
+```
+
+## Lưu ý
+
+- App **tắt App Sandbox** để gọi `git` CLI và mở mọi repo.
+- Cần `git` trên PATH của Mac (`xcode-select --install` hoặc Homebrew).
+- Chưa notarize/sign → Gatekeeper cảnh báo; dùng Right-click → Open, hoặc ký bằng Apple Developer account sau.
