@@ -9,18 +9,13 @@ on:
 permissions:
   contents: write
 
-# If you see: "The job was not acquired by Runner of type hosted even after
-# multiple attempts" — GitHub has no free macOS capacity right now. Retry later
-# or pick a different image below (macos-14 / macos-15).
+# macos-14 was retired by GitHub (Nov 2026) with:
+#   The configuration 'macos-14-arm64-us-default' is not supported
+# Use macos-15 (or macos-latest / macos-26).
 
 jobs:
   build-macos:
-    # Prefer concrete labels over macos-latest (often stuck in queue).
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,14 +34,14 @@ jobs:
       - name: Upload zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GitExtensions-macOS-${{ matrix.os }}
+          name: GitExtensions-macOS
           path: dist/*.zip
           if-no-files-found: error
 
       - name: Upload dmg artifact (optional)
         uses: actions/upload-artifact@v4
         with:
-          name: GitExtensions-macOS-dmg-${{ matrix.os }}
+          name: GitExtensions-macOS-dmg
           path: dist/*.dmg
           if-no-files-found: ignore
 

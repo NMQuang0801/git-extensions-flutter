@@ -7,7 +7,7 @@
 
 1. Push repo lên GitHub.
 2. Vào **Actions** → workflow **macOS release build** → **Run workflow**.
-3. Khi xong, mở job → **Artifacts** → tải `GitExtensions-macOS-macos-14` (hoặc `macos-15`).
+3. Khi xong, mở job → **Artifacts** → tải `GitExtensions-macOS`.
 4. Trên Mac: giải nén → kéo `Git Extensions.app` vào **Applications**.
 5. Lần đầu mở: chuột phải app → **Open** (vì bản chưa ký Apple Developer).
 
