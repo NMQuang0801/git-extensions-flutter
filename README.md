@@ -24,6 +24,7 @@ Requires `git` on PATH.
 
 - **GitHub Actions:** workflow `macOS release build` → tải artifact zip
 - **Trên Mac:** `./tool/build_macos.sh` → `dist/GitExtensions-macOS-v*.zip`
+- Sau CI: gửi Telegram (cần secrets `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) — xem [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)
 
 ## Features
 

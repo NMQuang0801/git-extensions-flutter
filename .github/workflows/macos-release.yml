@@ -9,9 +9,10 @@ on:
 permissions:
   contents: write
 
-# macos-14 was retired by GitHub (Nov 2026) with:
-#   The configuration 'macos-14-arm64-us-default' is not supported
-# Use macos-15 (or macos-latest / macos-26).
+# macos-14 was retired by GitHub (Nov 2026). Use macos-15.
+# Telegram secrets (repo Settings → Secrets):
+#   TELEGRAM_BOT_TOKEN
+#   TELEGRAM_CHAT_ID
 
 jobs:
   build-macos:
@@ -45,6 +46,17 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: ignore
 
+      - name: Publish rolling download link
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-macos-latest
+          name: macOS CI latest
+          prerelease: true
+          files: dist/*.zip
+          body: |
+            Rolling macOS build from `${{ github.sha }}`
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
       - name: Attach to GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -54,3 +66,22 @@ jobs:
             dist/*.dmg
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PLATFORM: macOS
+          STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DOWNLOAD_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/ci-macos-latest/${{ github.event.repository.name }}
+        run: |
+          ZIP=$(ls dist/*.zip 2>/dev/null | head -1 || true)
+          if [[ -n "$ZIP" ]]; then
+            FILE=$(basename "$ZIP")
+            export DOWNLOAD_URL="${{ github.server_url }}/${{ github.repository }}/releases/download/ci-macos-latest/${FILE}"
+            export FILE_PATH="$ZIP"
+          fi
+          chmod +x tool/notify_telegram.sh
+          ./tool/notify_telegram.sh

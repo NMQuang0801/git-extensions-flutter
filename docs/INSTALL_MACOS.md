@@ -3,6 +3,23 @@
 > **Không build được từ Windows.** Flutter macOS cần Mac + Xcode.
 > Máy bạn đang là Windows → dùng **GitHub Actions** (khuyên dùng) hoặc build trên Mac.
 
+## Telegram sau khi build
+
+CI gửi tin nhắn Telegram kèm link tải + file zip.
+
+Thêm **Repository secrets** (không commit token vào git):
+
+1. GitHub repo → **Settings** → **Secrets and variables** → **Actions**
+2. `TELEGRAM_BOT_TOKEN` = token bot
+3. `TELEGRAM_CHAT_ID` = `-1004406444186`
+
+Bot phải được thêm vào group/channel đó và có quyền gửi tin.
+
+Link tải rolling:
+
+- macOS: `https://github.com/NMQuang0801/git-extensions-flutter/releases/download/ci-macos-latest/<zip>`
+- Windows: `https://github.com/NMQuang0801/git-extensions-flutter/releases/download/ci-windows-latest/GitExtensions-Windows.zip`
+
 ## Cách 1 — GitHub Actions (không cần Mac)
 
 1. Push repo lên GitHub.
