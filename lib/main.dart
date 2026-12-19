@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_theme.dart';
 import 'ui/browse/browse_page.dart';
+import 'ui/util/folder_picker.dart';
 
 /// App entry. Keep thin — wiring only (like GitExtensions Program.Main).
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FolderPicker.ensureReady();
   runApp(const ProviderScope(child: GitExtensionsApp()));
 }
 
@@ -18,7 +20,7 @@ class GitExtensionsApp extends ConsumerWidget {
     final themeMode = ref.watch(appThemeProvider).value ?? ThemeMode.light;
 
     return FluentApp(
-      title: 'Git Extensions (Flutter)',
+      title: 'Git Extensions',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
       theme: FluentThemeData(

@@ -21,6 +21,9 @@ BUILD_NUMBER="${BUILD_NUMBER:-1}"
 echo "==> flutter pub get"
 flutter pub get
 
+echo "==> flutter test"
+flutter test
+
 echo "==> flutter build macos --release ($BUILD_NAME+$BUILD_NUMBER)"
 flutter build macos --release \
   --build-name="$BUILD_NAME" \

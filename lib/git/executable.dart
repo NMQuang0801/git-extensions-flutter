@@ -34,7 +34,9 @@ class GitExecutable {
       environment: {
         ...Platform.environment,
         'GIT_TERMINAL_PROMPT': '0',
-        'LC_ALL': 'C.UTF-8',
+        // macOS GUI often lacks C.UTF-8; keep UTF-8 without breaking locale.
+        if (!Platform.isMacOS) 'LC_ALL': 'C.UTF-8',
+        if (Platform.isMacOS) 'LC_ALL': 'en_US.UTF-8',
       },
     );
 

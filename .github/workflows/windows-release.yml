@@ -23,6 +23,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Test
+        run: |
+          flutter pub get
+          flutter test
+
       - name: Build Windows release
         run: |
           flutter pub get

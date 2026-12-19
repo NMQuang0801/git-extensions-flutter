@@ -56,7 +56,14 @@ class RefParser {
       return (ahead: 0, behind: 0, branch: null);
     }
     final line = first.substring(3);
-    final branch = line.split('...').first.split(RegExp(r'\s')).first;
+    final String branch;
+    if (line.startsWith('No commits yet on ')) {
+      branch = line.substring('No commits yet on '.length).trim();
+    } else if (line.startsWith('Initial commit on ')) {
+      branch = line.substring('Initial commit on '.length).trim();
+    } else {
+      branch = line.split('...').first.split(RegExp(r'\s')).first;
+    }
     var ahead = 0;
     var behind = 0;
     final aheadMatch = RegExp(r'ahead (\d+)').firstMatch(line);

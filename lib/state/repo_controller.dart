@@ -126,10 +126,70 @@ class RepoController extends Notifier<RepoState> {
     );
   }
 
+  Future<void> cloneAndOpen({
+    required String url,
+    required String destination,
+    String? branch,
+    bool recursive = false,
+  }) async {
+    await ensureGitPath();
+    final gitPath = state.gitPath;
+    if (gitPath == null) {
+      state = state.copyWith(
+        error: 'Git was not found. Install Git and ensure it is on PATH.',
+      );
+      return;
+    }
+    state = state.copyWith(busy: true, clearError: true);
+    final log = ref.read(consoleLogProvider.notifier);
+    try {
+      await GitModule.cloneRepository(
+        gitPath: gitPath,
+        url: url,
+        destination: destination,
+        branch: branch,
+        recursive: recursive,
+        onLog: log.append,
+      );
+      await openRepository(destination);
+    } catch (e) {
+      state = state.copyWith(busy: false, error: e.toString());
+    }
+  }
+
+  Future<void> initAndOpen(String path) async {
+    await ensureGitPath();
+    final gitPath = state.gitPath;
+    if (gitPath == null) {
+      state = state.copyWith(
+        error: 'Git was not found. Install Git and ensure it is on PATH.',
+      );
+      return;
+    }
+    state = state.copyWith(busy: true, clearError: true);
+    final log = ref.read(consoleLogProvider.notifier);
+    try {
+      await GitModule.initRepository(
+        gitPath: gitPath,
+        path: path,
+        onLog: log.append,
+      );
+      await openRepository(path);
+    } catch (e) {
+      state = state.copyWith(busy: false, error: e.toString());
+    }
+  }
+
   Future<void> openRepository(String path) async {
     await ensureGitPath();
     final gitPath = state.gitPath;
-    if (gitPath == null) return;
+    if (gitPath == null) {
+      state = state.copyWith(
+        error: state.error ??
+            'Git was not found. Install Git and ensure it is on PATH.',
+      );
+      return;
+    }
 
     state = state.copyWith(busy: true, clearError: true);
     final log = ref.read(consoleLogProvider.notifier);

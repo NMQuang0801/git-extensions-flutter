@@ -9,6 +9,10 @@ class Commands {
   static List<String> revParseAbbrevRefHead() =>
       const ['rev-parse', '--abbrev-ref', 'HEAD'];
 
+  /// Works on unborn HEAD (empty repo). Empty output means detached HEAD.
+  static List<String> branchShowCurrent() =>
+      const ['branch', '--show-current'];
+
   /// One line per commit (body loaded later via showCommitBody — avoids
   /// newline-in-%b breaking the parser; fix list columns in RevisionLogParser).
   /// Fields \x1e-separated: hash, parents, author, email, authorDateISO, subject, decorate
@@ -218,4 +222,49 @@ class Commands {
   static List<String> submoduleSync() => const ['submodule', 'sync'];
 
   static List<String> cherryPick(String sha) => ['cherry-pick', sha];
+
+  static List<String> cherryPickAbort() => const ['cherry-pick', '--abort'];
+
+  static List<String> clone({
+    required String url,
+    required String directoryName,
+    String? branch,
+    bool recursive = false,
+  }) =>
+      [
+        'clone',
+        if (recursive) '--recursive',
+        if (branch != null && branch.isNotEmpty) ...['--branch', branch],
+        url,
+        directoryName,
+      ];
+
+  static List<String> initRepo() => const ['init'];
+
+  static List<String> deleteBranch(String name, {bool force = false}) =>
+      ['branch', force ? '-D' : '-d', name];
+
+  static List<String> renameBranch(String oldName, String newName) =>
+      ['branch', '-m', oldName, newName];
+
+  static List<String> createTag(String name, {String? message}) => [
+        'tag',
+        if (message != null && message.isNotEmpty) ...['-a', name, '-m', message],
+        if (message == null || message.isEmpty) name,
+      ];
+
+  static List<String> deleteTag(String name) => ['tag', '-d', name];
+
+  static List<String> resetTo(String revision, {String mode = 'mixed'}) =>
+      ['reset', '--$mode', revision];
+
+  static List<String> checkoutRevision(String revision) =>
+      ['checkout', revision];
+
+  static List<String> remoteAdd(String name, String url) =>
+      ['remote', 'add', name, url];
+
+  static List<String> remoteRemove(String name) => ['remote', 'remove', name];
+
+  static List<String> remoteVerbose() => const ['remote', '-v'];
 }

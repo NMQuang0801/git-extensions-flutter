@@ -65,6 +65,9 @@ Gọi **git CLI** thật — không libgit2.
 | 11 History/Blame | `file_history_dialog`, BlameParser | path input only |
 | 12 Submodules | `submodule_parser`, left tree + update/sync | Commands.submodule* |
 | 13 Theme/Hotkeys | `app_theme.dart`, `browse_page` Focus/onKeyEvent | không đụng git parsers |
+| Open folder | `folder_picker.dart`, macOS entitlements, `main` skipEntitlementsChecks | GitPathResolver |
+| Clone/Init | `clone_init_dialogs`, `GitModule.cloneRepository/initRepository` | `RepoController.cloneAndOpen` |
+| Tag/Reset/Cherry-pick | `repo_command_dialogs` + Commands | `refreshAfterMutation` |
 
 ## Khi fix bug
 

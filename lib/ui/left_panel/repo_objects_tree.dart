@@ -58,7 +58,7 @@ class RepoObjectsTree extends ConsumerWidget {
               _RefTile(
                 label: t.shortName,
                 selected: false,
-                onPressed: () {},
+                onPressed: () => checkoutBranch(context, ref, t.shortName),
               ),
           ],
         ),

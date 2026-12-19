@@ -26,4 +26,11 @@ void main() {
     expect(ab.ahead, 2);
     expect(ab.behind, 1);
   });
+
+  test('parses unborn branch from status -sb', () {
+    final ab = RefParser.parseStatusBranch('## No commits yet on master\n');
+    expect(ab.branch, 'master');
+    expect(ab.ahead, 0);
+    expect(ab.behind, 0);
+  });
 }

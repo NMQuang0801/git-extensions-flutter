@@ -21,4 +21,20 @@ void main() {
     expect(items[1].path, 'untracked.txt');
     expect(items[1].state, GitItemState.untracked);
   });
+
+  test('parses rename porcelain=2 -z record', () {
+    const out =
+        '2 R. N... 100644 100644 100644 '
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa '
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb '
+        'R100\x00'
+        'new name.txt\x00'
+        'old name.txt\x00';
+    final items = StatusParser.parse(out);
+    expect(items, hasLength(1));
+    expect(items.single.path, 'new name.txt');
+    expect(items.single.originalPath, 'old name.txt');
+    expect(items.single.state, GitItemState.renamed);
+    expect(items.single.staged, isTrue);
+  });
 }

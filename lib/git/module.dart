@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../domain/blame_line.dart';
 import '../domain/conflict_file.dart';
 import '../domain/git_item_status.dart';
@@ -24,15 +26,28 @@ class GitModule {
   String get workingDir => executable.workingDirectory;
 
   Future<String> currentBranch() async {
-    final out =
-        await executable.getOutput(Commands.revParseAbbrevRefHead());
-    return out.trim();
+    // Unborn HEAD (fresh init) makes rev-parse fail with exit 128.
+    final abbrev = await executable.execute(Commands.revParseAbbrevRefHead());
+    if (abbrev.exitedSuccessfully) {
+      final name = abbrev.standardOutput.trim();
+      if (name.isNotEmpty) return name;
+    }
+    final current = await executable.execute(Commands.branchShowCurrent());
+    if (current.exitedSuccessfully) {
+      final name = current.standardOutput.trim();
+      if (name.isNotEmpty) return name;
+    }
+    return 'HEAD';
   }
 
   Future<List<GitRevision>> loadRevisions({int maxCount = 500}) async {
-    final out =
-        await executable.getOutput(Commands.logRevisions(maxCount: maxCount));
-    return RevisionLogParser.parse(out);
+    final result =
+        await executable.execute(Commands.logRevisions(maxCount: maxCount));
+    if (!result.exitedSuccessfully) {
+      if (_isUnbornHead(result.standardError)) return const [];
+      result.throwIfErrorExit();
+    }
+    return RevisionLogParser.parse(result.standardOutput);
   }
 
   Future<List<GitRef>> loadRefs() async {
@@ -234,10 +249,14 @@ class GitModule {
   // --- File history / blame ---
 
   Future<List<GitRevision>> fileHistory(String path, {int maxCount = 200}) async {
-    final out = await executable.getOutput(
+    final result = await executable.execute(
       Commands.logFileHistory(path, maxCount: maxCount),
     );
-    return RevisionLogParser.parse(out);
+    if (!result.exitedSuccessfully) {
+      if (_isUnbornHead(result.standardError)) return const [];
+      result.throwIfErrorExit();
+    }
+    return RevisionLogParser.parse(result.standardOutput);
   }
 
   Future<List<BlameLine>> blame(String path, {String? revision}) async {
@@ -264,6 +283,63 @@ class GitModule {
     await executable.execute(Commands.cherryPick(sha), throwOnError: true);
   }
 
+  Future<void> cherryPickAbort() async {
+    await executable.execute(Commands.cherryPickAbort(), throwOnError: true);
+  }
+
+  Future<void> deleteBranch(String name, {bool force = false}) async {
+    await executable.execute(
+      Commands.deleteBranch(name, force: force),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> renameBranch(String oldName, String newName) async {
+    await executable.execute(
+      Commands.renameBranch(oldName, newName),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> createTag(String name, {String? message}) async {
+    await executable.execute(
+      Commands.createTag(name, message: message),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> deleteTag(String name) async {
+    await executable.execute(Commands.deleteTag(name), throwOnError: true);
+  }
+
+  Future<void> resetTo(String revision, {String mode = 'mixed'}) async {
+    await executable.execute(
+      Commands.resetTo(revision, mode: mode),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> checkoutRevision(String revision) async {
+    await executable.execute(
+      Commands.checkoutRevision(revision),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> remoteAdd(String name, String url) async {
+    await executable.execute(
+      Commands.remoteAdd(name, url),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> remoteRemove(String name) async {
+    await executable.execute(Commands.remoteRemove(name), throwOnError: true);
+  }
+
+  Future<String> remotesVerbose() =>
+      executable.getOutput(Commands.remoteVerbose());
+
   static Future<String> resolveRepoRoot({
     required String gitPath,
     required String path,
@@ -277,4 +353,54 @@ class GitModule {
     final out = await exe.getOutput(Commands.revParseShowToplevel());
     return out.trim().replaceAll('\\', '/');
   }
+
+  static Future<void> cloneRepository({
+    required String gitPath,
+    required String url,
+    required String destination,
+    String? branch,
+    bool recursive = false,
+    ConsoleLogSink? onLog,
+  }) async {
+    final dest = destination.replaceAll('\\', '/');
+    final slash = dest.lastIndexOf('/');
+    final parent = slash <= 0 ? dest : dest.substring(0, slash);
+    final name = slash < 0 ? dest : dest.substring(slash + 1);
+    await Directory(parent).create(recursive: true);
+    final exe = GitExecutable(
+      gitPath: gitPath,
+      workingDirectory: parent,
+      onLog: onLog,
+    );
+    await exe.execute(
+      Commands.clone(
+        url: url,
+        directoryName: name,
+        branch: branch,
+        recursive: recursive,
+      ),
+      throwOnError: true,
+    );
+  }
+
+  static Future<void> initRepository({
+    required String gitPath,
+    required String path,
+    ConsoleLogSink? onLog,
+  }) async {
+    await Directory(path).create(recursive: true);
+    final exe = GitExecutable(
+      gitPath: gitPath,
+      workingDirectory: path,
+      onLog: onLog,
+    );
+    await exe.execute(Commands.initRepo(), throwOnError: true);
+  }
+}
+
+bool _isUnbornHead(String stderr) {
+  final err = stderr.toLowerCase();
+  return err.contains('does not have any commits yet') ||
+      err.contains('bad default revision') ||
+      err.contains('unknown revision or path not in the working tree');
 }

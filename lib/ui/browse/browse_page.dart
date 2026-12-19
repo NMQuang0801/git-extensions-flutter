@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,14 +7,17 @@ import '../../state/recent_repos.dart';
 import '../../state/repo_controller.dart';
 import '../details/commit_details_panel.dart';
 import '../dialogs/branch_dialogs.dart';
+import '../dialogs/clone_init_dialogs.dart';
 import '../dialogs/commit_dialog.dart';
 import '../dialogs/conflict_dialog.dart';
 import '../dialogs/file_history_dialog.dart';
 import '../dialogs/merge_rebase_dialogs.dart';
 import '../dialogs/remote_dialogs.dart';
+import '../dialogs/repo_command_dialogs.dart';
 import '../dialogs/stash_dialogs.dart';
 import '../left_panel/repo_objects_tree.dart';
 import '../revision_grid/revision_grid.dart';
+import '../util/folder_picker.dart';
 
 /// BOUNDARY: FormBrowse shell — layout + toolbar + hotkey wiring ONLY.
 /// Do not put git parse / Process here.
@@ -58,11 +60,15 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
         padding: EdgeInsets.zero,
         content: Column(
           children: [
-            _MenuBar(
+            _GeMenuBar(
               enabled: repo.isOpen,
               onOpen: _openFolder,
+              onClone: () => showCloneDialog(context, ref),
+              onInit: () => showInitDialog(context, ref),
               onCommit: () => showCommitDialog(context, ref),
               onCreateBranch: () => showCreateBranchDialog(context, ref),
+              onDeleteBranch: () => showDeleteBranchDialog(context, ref),
+              onCreateTag: () => showCreateTagDialog(context, ref),
               onFetch: () => runFetch(context, ref),
               onPull: () => runPull(context, ref),
               onPush: () => runPush(context, ref),
@@ -72,12 +78,18 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
               onStash: () => showStashPushDialog(context, ref),
               onMerge: () => showMergeDialog(context, ref),
               onRebase: () => showRebaseDialog(context, ref),
+              onReset: () => showResetDialog(context, ref),
+              onCherryPick: () => cherryPickSelected(context, ref),
+              onCheckoutRevision: () =>
+                  checkoutSelectedRevision(context, ref),
               onConflicts: () => showConflictDialog(context, ref),
               onFileHistory: () => showFileHistoryDialog(context, ref),
               onToggleTheme: () =>
                   ref.read(appThemeProvider.notifier).toggleLightDark(),
+              onCloseRepo: () =>
+                  ref.read(repoControllerProvider.notifier).closeRepository(),
             ),
-            _Toolbar(
+            _GeToolStrip(
               path: repo.module?.workingDir,
               branch: repo.currentBranch,
               changeCount: repo.changeCount,
@@ -97,7 +109,9 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
               onRebase: () => showRebaseDialog(context, ref),
               onStash: () => showStashPushDialog(context, ref),
               onConflicts: () => showConflictDialog(context, ref),
-              onFileHistory: () => showFileHistoryDialog(context, ref),
+              onRefresh: () => ref
+                  .read(repoControllerProvider.notifier)
+                  .refreshAfterMutation(),
             ),
             if (repo.hasConflicts)
               InfoBar(
@@ -122,14 +136,22 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
             Expanded(
               child: repo.isOpen
                   ? _OpenWorkspace(busy: repo.busy)
-                  : _Welcome(
+                  : _StartPage(
                       recent: recent,
                       gitPath: repo.gitPath,
                       onOpen: _openFolder,
+                      onClone: () => showCloneDialog(context, ref),
+                      onInit: () => showInitDialog(context, ref),
                       onOpenPath: (p) => ref
                           .read(repoControllerProvider.notifier)
                           .openRepository(p),
                     ),
+            ),
+            _StatusBar(
+              branch: repo.currentBranch,
+              path: repo.module?.workingDir,
+              gitPath: repo.gitPath,
+              busy: repo.busy,
             ),
           ],
         ),
@@ -145,6 +167,10 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
 
     if (meta && event.logicalKey == LogicalKeyboardKey.keyO) {
       _openFolder();
+      return KeyEventResult.handled;
+    }
+    if (meta && event.logicalKey == LogicalKeyboardKey.keyN) {
+      showCloneDialog(context, ref);
       return KeyEventResult.handled;
     }
     if (!repo.isOpen) return KeyEventResult.ignored;
@@ -175,20 +201,38 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
   }
 
   Future<void> _openFolder() async {
-    final path = await FilePicker.getDirectoryPath(
-      dialogTitle: 'Open Git repository',
+    final path = await FolderPicker.pick(
+      context,
+      title: 'Open Git repository',
     );
     if (path == null) return;
     await ref.read(repoControllerProvider.notifier).openRepository(path);
+    if (!mounted) return;
+    final err = ref.read(repoControllerProvider).error;
+    if (err != null) {
+      await displayInfoBar(
+        context,
+        builder: (ctx, close) => InfoBar(
+          title: const Text('Open repository failed'),
+          content: Text(err),
+          severity: InfoBarSeverity.error,
+          onClose: close,
+        ),
+      );
+    }
   }
 }
 
-class _MenuBar extends StatelessWidget {
-  const _MenuBar({
+class _GeMenuBar extends StatelessWidget {
+  const _GeMenuBar({
     required this.enabled,
     required this.onOpen,
+    required this.onClone,
+    required this.onInit,
     required this.onCommit,
     required this.onCreateBranch,
+    required this.onDeleteBranch,
+    required this.onCreateTag,
     required this.onFetch,
     required this.onPull,
     required this.onPush,
@@ -196,15 +240,23 @@ class _MenuBar extends StatelessWidget {
     required this.onStash,
     required this.onMerge,
     required this.onRebase,
+    required this.onReset,
+    required this.onCherryPick,
+    required this.onCheckoutRevision,
     required this.onConflicts,
     required this.onFileHistory,
     required this.onToggleTheme,
+    required this.onCloseRepo,
   });
 
   final bool enabled;
   final VoidCallback onOpen;
+  final VoidCallback onClone;
+  final VoidCallback onInit;
   final VoidCallback onCommit;
   final VoidCallback onCreateBranch;
+  final VoidCallback onDeleteBranch;
+  final VoidCallback onCreateTag;
   final VoidCallback onFetch;
   final VoidCallback onPull;
   final VoidCallback onPush;
@@ -212,60 +264,86 @@ class _MenuBar extends StatelessWidget {
   final VoidCallback onStash;
   final VoidCallback onMerge;
   final VoidCallback onRebase;
+  final VoidCallback onReset;
+  final VoidCallback onCherryPick;
+  final VoidCallback onCheckoutRevision;
   final VoidCallback onConflicts;
   final VoidCallback onFileHistory;
   final VoidCallback onToggleTheme;
+  final VoidCallback onCloseRepo;
 
   @override
   Widget build(BuildContext context) {
+    MenuFlyoutItem item(String text, VoidCallback? onPressed) => MenuFlyoutItem(
+          text: Text(text),
+          onPressed: onPressed,
+        );
+
     return Container(
-      height: 28,
       color: const Color(0xFFF0F0F0),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _MenuLabel('Open', onOpen),
-            _MenuLabel('Refresh', enabled ? onRefresh : null),
-            _MenuLabel('Commit', enabled ? onCommit : null),
-            _MenuLabel('Branch', enabled ? onCreateBranch : null),
-            _MenuLabel('Stash', enabled ? onStash : null),
-            _MenuLabel('Merge', enabled ? onMerge : null),
-            _MenuLabel('Rebase', enabled ? onRebase : null),
-            _MenuLabel('Conflicts', enabled ? onConflicts : null),
-            _MenuLabel('History', enabled ? onFileHistory : null),
-            _MenuLabel('Fetch', enabled ? onFetch : null),
-            _MenuLabel('Pull', enabled ? onPull : null),
-            _MenuLabel('Push', enabled ? onPush : null),
-            _MenuLabel('Theme', onToggleTheme),
-          ],
-        ),
+      alignment: Alignment.centerLeft,
+      child: MenuBar(
+        items: [
+          MenuBarItem(
+            title: 'Start',
+            items: [
+              item('Open repository…', onOpen),
+              item('Clone repository…', onClone),
+              item('Create new repository…', onInit),
+              const MenuFlyoutSeparator(),
+              item('Close repository', enabled ? onCloseRepo : null),
+            ],
+          ),
+          MenuBarItem(
+            title: 'Repository',
+            items: [
+              item('Refresh', enabled ? onRefresh : null),
+              item('File history / Blame…', enabled ? onFileHistory : null),
+              const MenuFlyoutSeparator(),
+              item('Manage remotes — Fetch', enabled ? onFetch : null),
+            ],
+          ),
+          MenuBarItem(
+            title: 'Commands',
+            items: [
+              item('Commit…', enabled ? onCommit : null),
+              item('Pull…', enabled ? onPull : null),
+              item('Push…', enabled ? onPush : null),
+              item('Fetch…', enabled ? onFetch : null),
+              const MenuFlyoutSeparator(),
+              item('Create branch…', enabled ? onCreateBranch : null),
+              item('Delete branch…', enabled ? onDeleteBranch : null),
+              item('Create tag…', enabled ? onCreateTag : null),
+              item('Checkout selected revision', enabled ? onCheckoutRevision : null),
+              const MenuFlyoutSeparator(),
+              item('Merge branches…', enabled ? onMerge : null),
+              item('Rebase…', enabled ? onRebase : null),
+              item('Cherry pick selected', enabled ? onCherryPick : null),
+              item('Reset current branch…', enabled ? onReset : null),
+              item('Stash changes…', enabled ? onStash : null),
+              item('Solve conflicts…', enabled ? onConflicts : null),
+            ],
+          ),
+          MenuBarItem(
+            title: 'View',
+            items: [
+              item('Toggle light/dark theme', onToggleTheme),
+            ],
+          ),
+          MenuBarItem(
+            title: 'Help',
+            items: [
+              item('Git Extensions Flutter', () {}),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-class _MenuLabel extends StatelessWidget {
-  const _MenuLabel(this.label, this.onPressed);
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: HyperlinkButton(
-        onPressed: onPressed,
-        child: Text(label, style: const TextStyle(fontSize: 12)),
-      ),
-    );
-  }
-}
-
-class _Toolbar extends StatelessWidget {
-  const _Toolbar({
+class _GeToolStrip extends StatelessWidget {
+  const _GeToolStrip({
     required this.path,
     required this.branch,
     required this.changeCount,
@@ -284,7 +362,7 @@ class _Toolbar extends StatelessWidget {
     required this.onRebase,
     required this.onStash,
     required this.onConflicts,
-    required this.onFileHistory,
+    required this.onRefresh,
   });
 
   final String? path;
@@ -305,90 +383,61 @@ class _Toolbar extends StatelessWidget {
   final VoidCallback onRebase;
   final VoidCallback onStash;
   final VoidCallback onConflicts;
-  final VoidCallback onFileHistory;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFFE8E8E8),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: const BoxDecoration(
+        color: Color(0xFFE8E8E8),
+        border: Border(
+          top: BorderSide(color: Color(0xFFD0D0D0)),
+          bottom: BorderSide(color: Color(0xFFD0D0D0)),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            path == null ? 'No repository' : '$path \\ ${branch ?? ''}',
+            path == null
+                ? 'No working directory'
+                : '$path  ▸  ${branch ?? ''}',
             style: const TextStyle(fontSize: 12),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                Button(onPressed: onOpen, child: const Text('Open')),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onCommit : null,
-                  child: Text('Commit ($changeCount)'),
+                _ToolBtn('Open', onOpen),
+                _ToolBtn('Refresh', enabled ? onRefresh : null),
+                _sep(),
+                _ToolBtn('Commit ($changeCount)', enabled ? onCommit : null),
+                _ToolBtn('Pull', enabled ? onPull : null),
+                _ToolBtn('Push', enabled ? onPush : null),
+                _ToolBtn('Fetch', enabled ? onFetch : null),
+                _sep(),
+                _ToolBtn('Branch', enabled ? onCreateBranch : null),
+                _ToolBtn('Merge', enabled ? onMerge : null),
+                _ToolBtn('Rebase', enabled ? onRebase : null),
+                _ToolBtn('Stash', enabled ? onStash : null),
+                _ToolBtn(
+                  hasConflicts ? 'Conflicts!' : 'Conflicts',
+                  enabled && hasConflicts ? onConflicts : null,
                 ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onStash : null,
-                  child: const Text('Stash'),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onMerge : null,
-                  child: const Text('Merge'),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onRebase : null,
-                  child: const Text('Rebase'),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled && hasConflicts ? onConflicts : null,
-                  child: Text(
-                    hasConflicts ? 'Conflicts!' : 'Conflicts',
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onFileHistory : null,
-                  child: const Text('File history'),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onFetch : null,
-                  child: const Text('Fetch'),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onPull : null,
-                  child: const Text('Pull'),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onPush : null,
-                  child: const Text('Push'),
-                ),
-                const SizedBox(width: 6),
-                Button(
-                  onPressed: enabled ? onCreateBranch : null,
-                  child: const Text('New branch'),
-                ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 if (busy)
                   const SizedBox(
                     width: 16,
                     height: 16,
                     child: ProgressRing(strokeWidth: 2),
                   ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 SizedBox(
-                  width: 220,
+                  width: 200,
                   child: TextBox(
                     controller: filterController,
                     placeholder: 'Filter',
@@ -399,6 +448,31 @@ class _Toolbar extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _sep() => Container(
+        width: 1,
+        height: 22,
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        color: const Color(0xFFBDBDBD),
+      );
+}
+
+class _ToolBtn extends StatelessWidget {
+  const _ToolBtn(this.label, this.onPressed);
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Button(
+        onPressed: onPressed,
+        child: Text(label, style: const TextStyle(fontSize: 12)),
       ),
     );
   }
@@ -416,13 +490,13 @@ class _OpenWorkspace extends StatelessWidget {
         Row(
           children: [
             const SizedBox(
-              width: 260,
+              width: 250,
               child: ColoredBox(
-                color: Color(0xFFF5F5F5),
+                color: Color(0xFFF7F7F7),
                 child: RepoObjectsTree(),
               ),
             ),
-            Container(width: 1, color: const Color(0xFFCCCCCC)),
+            Container(width: 1, color: const Color(0xFFC8C8C8)),
             const Expanded(
               child: Column(
                 children: [
@@ -449,69 +523,141 @@ class _OpenWorkspace extends StatelessWidget {
   }
 }
 
-class _Welcome extends StatelessWidget {
-  const _Welcome({
+class _StartPage extends StatelessWidget {
+  const _StartPage({
     required this.recent,
     required this.gitPath,
     required this.onOpen,
+    required this.onClone,
+    required this.onInit,
     required this.onOpenPath,
   });
 
   final List<String> recent;
   final String? gitPath;
   final VoidCallback onOpen;
+  final VoidCallback onClone;
+  final VoidCallback onInit;
   final ValueChanged<String> onOpenPath;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Git Extensions (Flutter)',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              gitPath == null
-                  ? 'Git binary: NOT FOUND (install git / fix PATH)'
-                  : 'Git binary: $gitPath',
-              style: const TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Hotkeys: Ctrl/Cmd+O Open · S Commit · R Refresh · H History · Shift+S Stash · T Theme',
-              style: TextStyle(fontSize: 11),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: onOpen,
-              child: const Text('Open repository…'),
-            ),
-            const SizedBox(height: 24),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Recent',
-                style: TextStyle(fontWeight: FontWeight.w600),
+    return ColoredBox(
+      color: const Color(0xFFF3F3F3),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Image.asset(
+                        'assets/logo/git-extensions-logo-64px.png',
+                        width: 48,
+                        height: 48,
+                        errorBuilder: (_, __, ___) => const SizedBox(
+                          width: 48,
+                          height: 48,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Git Extensions',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    gitPath == null
+                        ? 'Git: NOT FOUND — install Git and restart the app'
+                        : 'Git: $gitPath',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton(
+                        onPressed: onOpen,
+                        child: const Text('Open repository'),
+                      ),
+                      Button(
+                        onPressed: onClone,
+                        child: const Text('Clone repository'),
+                      ),
+                      Button(
+                        onPressed: onInit,
+                        child: const Text('Create new repository'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Recent repositories',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 6),
+                  if (recent.isEmpty)
+                    const Text('No recent repositories')
+                  else
+                    ...recent.map(
+                      (p) => ListTile(
+                        title: Text(p, style: const TextStyle(fontSize: 12)),
+                        onPressed: () => onOpenPath(p),
+                      ),
+                    ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            if (recent.isEmpty)
-              const Text('No recent repositories')
-            else
-              ...recent.map(
-                (p) => ListTile(
-                  title: Text(p, style: const TextStyle(fontSize: 12)),
-                  onPressed: () => onOpenPath(p),
-                ),
-              ),
-          ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _StatusBar extends StatelessWidget {
+  const _StatusBar({
+    required this.branch,
+    required this.path,
+    required this.gitPath,
+    required this.busy,
+  });
+
+  final String? branch;
+  final String? path;
+  final String? gitPath;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 22,
+      color: const Color(0xFFE8E8E8),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      alignment: Alignment.centerLeft,
+      child: Text(
+        [
+          if (busy) 'Working…',
+          if (branch != null) 'Branch: $branch',
+          if (path != null) path!,
+          if (gitPath != null) 'git: $gitPath',
+        ].join('   |   '),
+        style: const TextStyle(fontSize: 11),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
