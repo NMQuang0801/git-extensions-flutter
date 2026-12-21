@@ -1,5 +1,4 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/artificial_change_counts.dart';
@@ -7,6 +6,7 @@ import '../../domain/git_revision.dart';
 import '../../state/repo_controller.dart';
 import '../menus/revision_context_menu.dart';
 import '../util/avatar_initials.dart';
+import '../util/ge_icons.dart';
 import '../util/relative_time.dart';
 import 'revision_graph.dart';
 
@@ -214,10 +214,9 @@ class _ChangeCountBadges extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!counts.hasChanges) {
-      return const Icon(
-        Icons.check_circle,
+      return const GeIcon(
+        GeIcons.commitClean,
         size: 13,
-        color: Color(0xFF2E8B57),
         key: Key('artificial-clean'),
       );
     }
@@ -227,22 +226,19 @@ class _ChangeCountBadges extends StatelessWidget {
         if (counts.changed > 0)
           _CountBadge(
             key: const Key('artificial-changed'),
-            icon: Icons.check,
-            color: const Color(0xFF2E8B57),
+            icon: GeIcons.fileModified,
             count: counts.changed,
           ),
         if (counts.added > 0)
           _CountBadge(
             key: const Key('artificial-added'),
-            icon: Icons.add_circle,
-            color: const Color(0xFF1F8A4C),
+            icon: GeIcons.fileAdded,
             count: counts.added,
           ),
         if (counts.deleted > 0)
           _CountBadge(
             key: const Key('artificial-deleted'),
-            icon: Icons.remove_circle,
-            color: const Color(0xFFC0392B),
+            icon: GeIcons.fileRemoved,
             count: counts.deleted,
           ),
       ],
@@ -254,12 +250,10 @@ class _CountBadge extends StatelessWidget {
   const _CountBadge({
     super.key,
     required this.icon,
-    required this.color,
     required this.count,
   });
 
-  final IconData icon;
-  final Color color;
+  final String icon;
   final int count;
 
   @override
@@ -269,7 +263,7 @@ class _CountBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
+          GeIcon(icon, size: 13),
           const SizedBox(width: 2),
           Text('$count', style: const TextStyle(fontSize: 12)),
         ],
@@ -319,7 +313,7 @@ class _GraphCell extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: Padding(
           padding: EdgeInsets.only(left: 4),
-          child: Icon(Icons.edit, size: 13, color: Color(0xFF2E8B57)),
+          child: GeIcon(GeIcons.workingDir, size: 13),
         ),
       );
     }
@@ -328,7 +322,7 @@ class _GraphCell extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: Padding(
           padding: EdgeInsets.only(left: 4),
-          child: Icon(Icons.inbox, size: 13, color: Color(0xFF2E86C1)),
+          child: GeIcon(GeIcons.commitClean, size: 13),
         ),
       );
     }

@@ -27,6 +27,7 @@ class RepoState {
     this.stashes = const [],
     this.submodules = const [],
     this.conflicts = const [],
+    this.remoteUrls = const {},
     this.currentBranch,
     this.selectedId,
     this.selectedRefName,
@@ -43,6 +44,7 @@ class RepoState {
   final List<GitStash> stashes;
   final List<GitSubmodule> submodules;
   final List<ConflictFile> conflicts;
+  final Map<String, String> remoteUrls;
   final String? currentBranch;
   final ObjectId? selectedId;
   final String? selectedRefName;
@@ -94,6 +96,7 @@ class RepoState {
     List<GitStash>? stashes,
     List<GitSubmodule>? submodules,
     List<ConflictFile>? conflicts,
+    Map<String, String>? remoteUrls,
     String? currentBranch,
     ObjectId? selectedId,
     String? selectedRefName,
@@ -114,6 +117,7 @@ class RepoState {
       stashes: stashes ?? this.stashes,
       submodules: submodules ?? this.submodules,
       conflicts: conflicts ?? this.conflicts,
+      remoteUrls: remoteUrls ?? this.remoteUrls,
       currentBranch: currentBranch ?? this.currentBranch,
       selectedId: clearSelected ? null : (selectedId ?? this.selectedId),
       selectedRefName:
@@ -253,6 +257,7 @@ class RepoController extends Notifier<RepoState> {
     final stashes = await module.loadStashes();
     final submodules = await module.loadSubmodules();
     final conflicts = await module.loadConflicts();
+    final remoteUrls = await module.loadRemoteUrls();
     String? branch;
     try {
       branch = await module.currentBranch();
@@ -270,6 +275,7 @@ class RepoController extends Notifier<RepoState> {
       stashes: stashes,
       submodules: submodules,
       conflicts: conflicts,
+      remoteUrls: remoteUrls,
       currentBranch: branch,
       selectedId: stillExists
           ? keepSelection

@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -26,6 +25,7 @@ import '../left_panel/repo_objects_tree.dart';
 import '../revision_grid/revision_grid.dart';
 import '../util/context_menu.dart';
 import '../util/folder_picker.dart';
+import '../util/ge_icons.dart';
 import '../util/git_shell_launcher.dart';
 
 /// BOUNDARY: FormBrowse shell — layout + toolbar + hotkey wiring ONLY.
@@ -129,7 +129,11 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
                   ref.read(pullSettingsProvider.notifier).setAction(action),
               onPush: () => runPush(context, ref),
               onCreateBranch: () => showCreateBranchDialog(context, ref),
-              onCheckoutBranch: (name) => checkoutBranch(context, ref, name),
+              onCheckoutBranch: (name) => showCheckoutBranchDialog(
+                context,
+                ref,
+                branch: name,
+              ),
               onCheckoutDialog: () => showCheckoutBranchDialog(context, ref),
               onOpenGitBash: () => _openGitShell(bash: true),
               onOpenGitCmd: () => _openGitShell(bash: false),
@@ -638,12 +642,12 @@ class _GeToolStrip extends StatelessWidget {
             child: Row(
               children: [
                 _GeToolButton(
-                  icon: Icons.folder_open,
+                  icon: GeIcons.repoOpen,
                   label: 'Open',
                   onPressed: onOpen,
                 ),
                 const SizedBox(width: 6),
-                const Icon(Icons.folder, size: 14, color: Color(0xFFC8A000)),
+                const GeIcon(GeIcons.folderOpen, size: 14),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -675,16 +679,17 @@ class _GeToolStrip extends StatelessWidget {
             child: Row(
               children: [
                 _GeToolButton(
-                  icon: Icons.refresh,
+                  icon: changeCount > 0
+                      ? GeIcons.refreshDirty
+                      : GeIcons.refresh,
                   label: 'Refresh',
                   onPressed: enabled ? onRefresh : null,
                 ),
                 _sep(),
                 _GeToolButton(
-                  icon: Icons.check_circle,
-                  iconColor: changeCount > 0
-                      ? const Color(0xFFD4A017)
-                      : const Color(0xFF2E8B57),
+                  icon: changeCount > 0
+                      ? GeIcons.commitDirty
+                      : GeIcons.commitClean,
                   label: 'Commit ($changeCount)',
                   onPressed: enabled ? onCommit : null,
                 ),
@@ -701,38 +706,38 @@ class _GeToolStrip extends StatelessWidget {
                   onSetPullDefault: onSetPullDefault,
                 ),
                 _GeToolButton(
-                  icon: Icons.upload,
+                  icon: GeIcons.push,
                   label: 'Push',
                   onPressed: enabled ? onPush : null,
                 ),
                 _GeToolButton(
-                  icon: Icons.cloud_download,
+                  icon: GeIcons.fetch,
                   label: 'Fetch',
                   onPressed: enabled ? onFetch : null,
                 ),
                 _sep(),
                 _GeToolButton(
-                  icon: Icons.call_split,
+                  icon: GeIcons.branchCreate,
                   label: 'Branch',
                   onPressed: enabled ? onCreateBranch : null,
                 ),
                 _GeToolButton(
-                  icon: Icons.merge_type,
+                  icon: GeIcons.merge,
                   label: 'Merge',
                   onPressed: enabled ? onMerge : null,
                 ),
                 _GeToolButton(
-                  icon: Icons.alt_route,
+                  icon: GeIcons.rebase,
                   label: 'Rebase',
                   onPressed: enabled ? onRebase : null,
                 ),
                 _GeToolButton(
-                  icon: Icons.inventory_2_outlined,
+                  icon: GeIcons.stash,
                   label: 'Stash',
                   onPressed: enabled ? onStash : null,
                 ),
                 _GeToolButton(
-                  icon: Icons.warning_amber,
+                  icon: GeIcons.unmerged,
                   label: hasConflicts ? 'Conflicts!' : 'Conflicts',
                   onPressed: enabled && hasConflicts ? onConflicts : null,
                 ),
@@ -800,13 +805,14 @@ class _BranchSelectButton extends StatelessWidget {
                     menuContext: menuContext,
                     label: 'Checkout branch…',
                     shortcut: 'Ctrl+.',
+                    leading: const GeIcon(GeIcons.branchCheckout, size: 16),
                     onPressed: onCheckoutDialog,
                   ),
                   const MenuFlyoutSeparator(),
                   for (final name in branches)
                     MenuFlyoutItem(
                       leading: name == branch
-                          ? const Icon(Icons.check, size: 14)
+                          ? const GeCheckMark()
                           : const SizedBox(width: 14),
                       text: Text(name),
                       onPressed: () {
@@ -820,13 +826,7 @@ class _BranchSelectButton extends StatelessWidget {
       builder: (context, states) {
         return Row(
           children: [
-            Icon(
-              Icons.call_split,
-              size: 14,
-              color: enabled
-                  ? const Color(0xFF2E86C1)
-                  : const Color(0xFFAAAAAA),
-            ),
+            GeIcon(GeIcons.branch, size: 14, enabled: enabled),
             const SizedBox(width: 4),
             Text(
               branch ?? '',
@@ -838,13 +838,7 @@ class _BranchSelectButton extends StatelessWidget {
                     : const Color(0xFFAAAAAA),
               ),
             ),
-            Icon(
-              Icons.arrow_drop_down,
-              size: 16,
-              color: enabled
-                  ? const Color(0xFF333333)
-                  : const Color(0xFFAAAAAA),
-            ),
+            GeDropDownArrow(enabled: enabled),
           ],
         );
       },
@@ -882,7 +876,7 @@ class _PullSplitButton extends StatelessWidget {
     return Row(
       children: [
         _GeToolButton(
-          icon: Icons.download,
+          icon: GeIcons.pull,
           label: 'Pull',
           onPressed: enabled ? onPull : null,
         ),
@@ -900,32 +894,38 @@ class _PullSplitButton extends StatelessWidget {
                         menuContext: menuContext,
                         label: 'Open pull dialog…',
                         shortcut: 'Ctrl+Down',
+                        leading: const GeIcon(GeIcons.pull, size: 16),
                         onPressed: onPullDialog,
                       ),
                       const MenuFlyoutSeparator(),
                       geMenuItem(
                         menuContext: menuContext,
                         label: 'Pull - merge',
+                        leading: const GeIcon(GeIcons.pullMerge, size: 16),
                         onPressed: onPullMerge,
                       ),
                       geMenuItem(
                         menuContext: menuContext,
                         label: 'Pull - rebase',
+                        leading: const GeIcon(GeIcons.pullRebase, size: 16),
                         onPressed: onPullRebase,
                       ),
                       geMenuItem(
                         menuContext: menuContext,
                         label: 'Fetch',
+                        leading: const GeIcon(GeIcons.fetch, size: 16),
                         onPressed: onFetch,
                       ),
                       geMenuItem(
                         menuContext: menuContext,
                         label: 'Fetch all',
+                        leading: const GeIcon(GeIcons.fetchAll, size: 16),
                         onPressed: onFetchAll,
                       ),
                       geMenuItem(
                         menuContext: menuContext,
                         label: 'Fetch and prune all',
+                        leading: const GeIcon(GeIcons.fetchPruneAll, size: 16),
                         onPressed: onFetchPruneAll,
                       ),
                       const MenuFlyoutSeparator(),
@@ -957,13 +957,7 @@ class _PullSplitButton extends StatelessWidget {
                 }
               : null,
           builder: (context, states) {
-            return Icon(
-              Icons.arrow_drop_down,
-              size: 16,
-              color: enabled
-                  ? const Color(0xFF333333)
-                  : const Color(0xFFAAAAAA),
-            );
+            return GeDropDownArrow(enabled: enabled);
           },
         ),
       ],
@@ -989,7 +983,7 @@ class _GitShellButton extends StatelessWidget {
       children: [
         _GeToolButton(
           key: const Key('git-shell'),
-          icon: Icons.terminal,
+          icon: windows ? GeIcons.gitForWindows : GeIcons.console,
           label: windows ? 'Git Bash' : 'Terminal',
           onPressed: enabled ? onOpenGitBash : null,
         ),
@@ -1009,11 +1003,13 @@ class _GitShellButton extends StatelessWidget {
                           menuContext: menuContext,
                           label: 'Git Bash',
                           shortcut: 'Ctrl+G',
+                          leading: const GeIcon(GeIcons.gitForWindows, size: 16),
                           onPressed: onOpenGitBash,
                         ),
                         geMenuItem(
                           menuContext: menuContext,
                           label: 'Git CMD',
+                          leading: const GeIcon(GeIcons.console, size: 16),
                           onPressed: onOpenGitCmd,
                         ),
                       ],
@@ -1021,13 +1017,7 @@ class _GitShellButton extends StatelessWidget {
                   }
                 : null,
             builder: (context, states) {
-              return Icon(
-                Icons.arrow_drop_down,
-                size: 16,
-                color: enabled
-                    ? const Color(0xFF333333)
-                    : const Color(0xFFAAAAAA),
-              );
+              return GeDropDownArrow(enabled: enabled);
             },
           ),
       ],
@@ -1041,13 +1031,11 @@ class _GeToolButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.iconColor,
   });
 
-  final IconData icon;
+  final String icon;
   final String label;
   final VoidCallback? onPressed;
-  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1065,13 +1053,7 @@ class _GeToolButton extends StatelessWidget {
                 : const Color(0x00000000),
             child: Row(
               children: [
-                Icon(
-                  icon,
-                  size: 15,
-                  color: enabled
-                      ? (iconColor ?? const Color(0xFF333333))
-                      : const Color(0xFFAAAAAA),
-                ),
+                GeIcon(icon, size: 16, enabled: enabled),
                 const SizedBox(width: 4),
                 Text(
                   label,

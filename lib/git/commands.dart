@@ -126,7 +126,33 @@ class Commands {
         message,
       ];
 
-  static List<String> checkoutBranch(String name) => ['checkout', name];
+  static List<String> checkoutBranch(
+    String name, {
+    bool merge = false,
+    bool force = false,
+    String? createBranch,
+    String? resetBranch,
+    bool track = false,
+  }) =>
+      [
+        'checkout',
+        if (merge) '--merge',
+        if (force) '--force',
+        if (createBranch != null) ...['-b', createBranch],
+        if (resetBranch != null) ...['-B', resetBranch],
+        if (track) '--track',
+        name,
+      ];
+
+  static List<String> revListLeftRightCount(String from, String to) =>
+      ['rev-list', '--left-right', '--count', '$from...$to'];
+
+  static List<String> mergeBase(String a, String b) => ['merge-base', a, b];
+
+  static List<String> revParse(String rev) => ['rev-parse', rev];
+
+  static List<String> checkBranchFormat(String name) =>
+      ['check-ref-format', '--branch', name];
 
   static List<String> createBranch(
     String name, {

@@ -24,9 +24,15 @@ class GitRef {
   final int ahead;
   final int behind;
 
+  /// Matches Git Extensions left-panel ahead/behind text.
   String get aheadBehindLabel {
-    if (ahead == 0 && behind == 0) return '';
-    return ' ($ahead↑$behind↓)';
+    if (ahead == 0 && behind == 0) {
+      return isHead ? ' (0↑↓)' : '';
+    }
+    final parts = <String>[];
+    if (ahead != 0) parts.add('$ahead↑');
+    if (behind != 0) parts.add('$behind↓');
+    return ' (${parts.join(' ')})';
   }
 
   GitRef copyWith({int? ahead, int? behind, bool? isHead}) => GitRef(

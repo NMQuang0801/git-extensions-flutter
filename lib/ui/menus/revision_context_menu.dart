@@ -14,6 +14,7 @@ import '../dialogs/remote_dialogs.dart';
 import '../dialogs/repo_command_dialogs.dart';
 import '../dialogs/stash_dialogs.dart';
 import '../util/context_menu.dart';
+import '../util/ge_icons.dart';
 
 /// BOUNDARY: revision-grid right-click actions. Git work stays in GitModule.
 Future<void> showRevisionContextMenu({
@@ -39,22 +40,26 @@ Future<void> showRevisionContextMenu({
         geMenuItem(
           menuContext: menuContext,
           label: 'Commit',
+          leading: const GeIcon(GeIcons.commitDirty, size: 16),
           onPressed: () => showCommitDialog(context, ref),
         ),
         geMenuItem(
           menuContext: menuContext,
           label: 'Stash changes…',
+          leading: const GeIcon(GeIcons.stash, size: 16),
           onPressed: () => showStashPushDialog(context, ref),
         ),
         geMenuItem(
           menuContext: menuContext,
           label: 'Reset changes…',
+          leading: const GeIcon(GeIcons.resetChanges, size: 16),
           onPressed: () => _resetWorkingDirectory(context, ref),
         ),
       ] else if (revision.kind == RevisionKind.stagingArea) ...[
         geMenuItem(
           menuContext: menuContext,
           label: 'Commit',
+          leading: const GeIcon(GeIcons.commitDirty, size: 16),
           onPressed: () => showCommitDialog(context, ref),
         ),
       ] else ...[
@@ -86,6 +91,7 @@ Future<void> showRevisionContextMenu({
           menuContext: menuContext,
           label: 'Checkout branch…',
           shortcut: 'Ctrl+.',
+          leading: const GeIcon(GeIcons.branchCheckout, size: 16),
           onPressed: () => showCheckoutBranchDialog(context, ref),
         ),
         MenuFlyoutSubItem(
@@ -93,9 +99,14 @@ Future<void> showRevisionContextMenu({
           items: (_) => [
             for (final b in branchesHere)
               MenuFlyoutItem(
+                leading: const GeIcon(GeIcons.branchLocal, size: 16),
                 text: Text(b.shortName),
                 onPressed: () {
-                  checkoutBranch(context, ref, b.shortName);
+                  showCheckoutBranchDialog(
+                    context,
+                    ref,
+                    branch: b.shortName,
+                  );
                 },
               ),
             if (branchesHere.isEmpty)
@@ -108,16 +119,19 @@ Future<void> showRevisionContextMenu({
         geMenuItem(
           menuContext: menuContext,
           label: 'Push branch…',
+          leading: const GeIcon(GeIcons.push, size: 16),
           onPressed: () => runPush(context, ref),
         ),
         geMenuItem(
           menuContext: menuContext,
           label: 'Merge into current branch…',
+          leading: const GeIcon(GeIcons.merge, size: 16),
           onPressed: () => _mergeRevision(context, ref, revision),
         ),
         geMenuItem(
           menuContext: menuContext,
           label: 'Rebase current branch on…',
+          leading: const GeIcon(GeIcons.rebase, size: 16),
           onPressed: () => _rebaseOnto(context, ref, revision),
         ),
         geMenuItem(
@@ -140,6 +154,7 @@ Future<void> showRevisionContextMenu({
           menuContext: menuContext,
           label: 'Create new branch here…',
           shortcut: 'Ctrl+B',
+          leading: const GeIcon(GeIcons.branchCreate, size: 16),
           onPressed: () => showCreateBranchDialog(
             context,
             ref,
@@ -154,6 +169,7 @@ Future<void> showRevisionContextMenu({
         geMenuItem(
           menuContext: menuContext,
           label: 'Rename branch…',
+          leading: const GeIcon(GeIcons.renamed, size: 16),
           onPressed: () => showRenameBranchDialog(
             context,
             ref,
@@ -165,6 +181,7 @@ Future<void> showRevisionContextMenu({
         geMenuItem(
           menuContext: menuContext,
           label: 'Delete branch…',
+          leading: const GeIcon(GeIcons.branchDelete, size: 16),
           onPressed: () => showDeleteBranchDialog(
             context,
             ref,
@@ -176,6 +193,7 @@ Future<void> showRevisionContextMenu({
         geMenuItem(
           menuContext: menuContext,
           label: 'Create new tag here…',
+          leading: const GeIcon(GeIcons.tagCreate, size: 16),
           onPressed: () => showCreateTagDialog(
             context,
             ref,
@@ -187,6 +205,7 @@ Future<void> showRevisionContextMenu({
           menuContext: menuContext,
           label: 'Checkout this commit…',
           shortcut: 'Ctrl+T',
+          leading: const GeIcon(GeIcons.checkout, size: 16),
           onPressed: () => checkoutSelectedRevision(context, ref),
         ),
         geMenuItem(
@@ -197,6 +216,7 @@ Future<void> showRevisionContextMenu({
         geMenuItem(
           menuContext: menuContext,
           label: 'Cherry pick this commit…',
+          leading: const GeIcon(GeIcons.cherryPick, size: 16),
           onPressed: () => cherryPickSelected(context, ref),
         ),
         geMenuItem(

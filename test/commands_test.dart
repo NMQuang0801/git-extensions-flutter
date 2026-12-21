@@ -115,4 +115,29 @@ void main() {
       'abc123',
     ]);
   });
+
+  test('checkout branch supports remote tracking and local changes', () {
+    expect(Commands.checkoutBranch('main'), ['checkout', 'main']);
+    expect(
+      Commands.checkoutBranch(
+        'origin/main',
+        resetBranch: 'main',
+        track: true,
+      ),
+      ['checkout', '-B', 'main', '--track', 'origin/main'],
+    );
+    expect(
+      Commands.checkoutBranch(
+        'origin/main',
+        createBranch: 'origin_main',
+        track: true,
+        merge: true,
+      ),
+      ['checkout', '--merge', '-b', 'origin_main', '--track', 'origin/main'],
+    );
+    expect(
+      Commands.checkoutBranch('origin/main', force: true),
+      ['checkout', '--force', 'origin/main'],
+    );
+  });
 }

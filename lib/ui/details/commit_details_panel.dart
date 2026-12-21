@@ -6,6 +6,7 @@ import '../../domain/git_revision.dart';
 import '../../state/console_log.dart';
 import '../../state/repo_controller.dart';
 import '../util/avatar_initials.dart';
+import '../util/ge_icons.dart';
 import '../util/relative_time.dart';
 
 /// BOUNDARY: bottom tabs. Diff/body load failures → GitModule helpers.
@@ -245,7 +246,7 @@ class _DiffSplit extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              _StatusMark(f.statusLabel),
+                              GeIcon(GeIcons.fileStatus(f.statusLabel), size: 16),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
@@ -266,34 +267,6 @@ class _DiffSplit extends StatelessWidget {
         Container(width: 1, color: const Color(0xFFC8C8C8)),
         Expanded(child: _UnifiedDiffView(diff: diff)),
       ],
-    );
-  }
-}
-
-class _StatusMark extends StatelessWidget {
-  const _StatusMark(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = switch (label) {
-      'A' || '?' => const Color(0xFF2E8B57),
-      'D' => const Color(0xFFC0392B),
-      'R' || 'C' => const Color(0xFF2E86C1),
-      _ => const Color(0xFFD4A017),
-    };
-    return Container(
-      width: 16,
-      alignment: Alignment.center,
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          color: color,
-        ),
-      ),
     );
   }
 }

@@ -1,0 +1,3 @@
+Icons in this folder are copied from Git Extensions
+(https://github.com/gitextensions/gitextensions) so the Flutter UI matches
+the Windows desktop application. Git Extensions is licensed under GPL-3.0.

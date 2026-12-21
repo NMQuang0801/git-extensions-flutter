@@ -43,8 +43,9 @@ class GitModule {
   }
 
   Future<List<GitRevision>> loadRevisions({int maxCount = 500}) async {
-    final result =
-        await executable.execute(Commands.logRevisions(maxCount: maxCount));
+    final result = await executable.execute(
+      Commands.logRevisions(maxCount: maxCount),
+    );
     if (!result.exitedSuccessfully) {
       if (_isUnbornHead(result.standardError)) return const [];
       result.throwIfErrorExit();
@@ -194,11 +195,64 @@ class GitModule {
     );
   }
 
-  Future<void> checkout(String branch) async {
+  Future<void> checkout(String branch) => checkoutBranch(branch);
+
+  Future<void> checkoutBranch(
+    String branch, {
+    bool merge = false,
+    bool force = false,
+    String? createBranch,
+    String? resetBranch,
+    bool track = false,
+  }) async {
     await executable.execute(
-      Commands.checkoutBranch(branch),
+      Commands.checkoutBranch(
+        branch,
+        merge: merge,
+        force: force,
+        createBranch: createBranch,
+        resetBranch: resetBranch,
+        track: track,
+      ),
       throwOnError: true,
     );
+  }
+
+  /// Ahead/behind label used by the checkout dialog: `=`, `(+a-r)`, or `-`.
+  Future<String> commitCountLabel(String branch) async {
+    try {
+      final out = await executable.getOutput(
+        Commands.revListLeftRightCount('HEAD', branch),
+      );
+      final parts = out.trim().split(RegExp(r'\s+'));
+      if (parts.length < 2) return '-';
+      final removed = int.tryParse(parts[0]);
+      final added = int.tryParse(parts[1]);
+      if (removed == null || added == null) return '-';
+      if (removed == 0 && added == 0) return '=';
+      return '(+$added-$removed)';
+    } catch (_) {
+      return '-';
+    }
+  }
+
+  Future<String?> mergeBase(String a, String b) async {
+    final result = await executable.execute(Commands.mergeBase(a, b));
+    if (!result.exitedSuccessfully) return null;
+    final sha = result.standardOutput.trim();
+    return sha.isEmpty ? null : sha;
+  }
+
+  Future<String?> revParse(String rev) async {
+    final result = await executable.execute(Commands.revParse(rev));
+    if (!result.exitedSuccessfully) return null;
+    final sha = result.standardOutput.trim();
+    return sha.isEmpty ? null : sha;
+  }
+
+  Future<bool> isValidBranchName(String name) async {
+    final result = await executable.execute(Commands.checkBranchFormat(name));
+    return result.exitedSuccessfully;
   }
 
   Future<void> createBranch(
@@ -223,11 +277,7 @@ class GitModule {
     );
   }
 
-  Future<void> pull({
-    String? remote,
-    String? branch,
-    bool? rebase,
-  }) async {
+  Future<void> pull({String? remote, String? branch, bool? rebase}) async {
     await executable.execute(
       Commands.pull(remote: remote, branch: branch, rebase: rebase),
       throwOnError: true,
@@ -260,7 +310,10 @@ class GitModule {
 
   // --- Stash ---
 
-  Future<void> stashPush({String? message, bool includeUntracked = false}) async {
+  Future<void> stashPush({
+    String? message,
+    bool includeUntracked = false,
+  }) async {
     await executable.execute(
       Commands.stashPush(message: message, includeUntracked: includeUntracked),
       throwOnError: true,
@@ -322,7 +375,10 @@ class GitModule {
 
   // --- File history / blame ---
 
-  Future<List<GitRevision>> fileHistory(String path, {int maxCount = 200}) async {
+  Future<List<GitRevision>> fileHistory(
+    String path, {
+    int maxCount = 200,
+  }) async {
     final result = await executable.execute(
       Commands.logFileHistory(path, maxCount: maxCount),
     );
@@ -427,10 +483,7 @@ class GitModule {
   }
 
   Future<void> remoteAdd(String name, String url) async {
-    await executable.execute(
-      Commands.remoteAdd(name, url),
-      throwOnError: true,
-    );
+    await executable.execute(Commands.remoteAdd(name, url), throwOnError: true);
   }
 
   Future<void> remoteRemove(String name) async {
@@ -439,6 +492,27 @@ class GitModule {
 
   Future<String> remotesVerbose() =>
       executable.getOutput(Commands.remoteVerbose());
+
+  /// Fetch URLs keyed by remote name. Empty when the repo has no remotes.
+  Future<Map<String, String>> loadRemoteUrls() async {
+    try {
+      return parseRemoteUrls(await remotesVerbose());
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Map<String, String> parseRemoteUrls(String verbose) {
+    final urls = <String, String>{};
+    for (final raw in verbose.split(RegExp(r'\r?\n'))) {
+      final line = raw.trim();
+      if (line.isEmpty || !line.endsWith('(fetch)')) continue;
+      final parts = line.split(RegExp(r'\s+'));
+      if (parts.length < 2) continue;
+      urls[parts.first] = parts[1];
+    }
+    return urls;
+  }
 
   static Future<String> resolveRepoRoot({
     required String gitPath,
