@@ -63,7 +63,7 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
         padding: EdgeInsets.zero,
         content: Column(
           children: [
-            if (!Platform.isMacOS)
+            if (!_useNativeMacMenu)
               _GeMenuBar(
                 enabled: repo.isOpen,
                 onOpen: _openFolder,
@@ -162,13 +162,18 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
       ),
     );
 
-    if (!Platform.isMacOS) return page;
+    if (!_useNativeMacMenu) return page;
 
     return PlatformMenuBar(
       menus: _macMenus(repo.isOpen),
       child: page,
     );
   }
+
+  /// Native menu bar is macOS-only. `flutter test` has no menu plugin, so
+  /// widget tests keep the in-window menu and avoid PlatformMenuBar.
+  bool get _useNativeMacMenu =>
+      Platform.isMacOS && Platform.environment['FLUTTER_TEST'] != 'true';
 
   List<PlatformMenuItem> _macMenus(bool enabled) {
     PlatformMenuItem action(String label, VoidCallback? onPressed) =>

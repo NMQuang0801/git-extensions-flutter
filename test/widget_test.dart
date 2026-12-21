@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,10 +38,8 @@ void main() {
     expect(find.text('Open repository'), findsOneWidget);
     expect(find.text('Clone repository'), findsOneWidget);
     expect(find.text('Create new repository'), findsOneWidget);
-    if (!Platform.isMacOS) {
-      expect(find.text('Start'), findsOneWidget);
-      expect(find.text('Commands'), findsOneWidget);
-    }
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Commands'), findsOneWidget);
     expect(find.text('No recent repositories'), findsOneWidget);
   });
 
