@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -170,10 +171,15 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
     );
   }
 
-  /// Native menu bar is macOS-only. `flutter test` has no menu plugin, so
-  /// widget tests keep the in-window menu and avoid PlatformMenuBar.
+  /// Native menu bar is macOS-only. Widget tests default to Android, where
+  /// PlatformProvidedMenuItemType.quit is invalid, so tests keep the
+  /// in-window menu and never instantiate PlatformMenuBar.
   bool get _useNativeMacMenu =>
-      Platform.isMacOS && Platform.environment['FLUTTER_TEST'] != 'true';
+      !kIsWeb &&
+      Platform.isMacOS &&
+      Platform.environment['FLUTTER_TEST'] != 'true' &&
+      defaultTargetPlatform == TargetPlatform.macOS &&
+      PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit);
 
   List<PlatformMenuItem> _macMenus(bool enabled) {
     PlatformMenuItem action(String label, VoidCallback? onPressed) =>
@@ -192,13 +198,16 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
             const PlatformProvidedMenuItem(
               type: PlatformProvidedMenuItemType.about,
             ),
-          const PlatformMenuItemGroup(
-            members: [
-              PlatformProvidedMenuItem(
-                type: PlatformProvidedMenuItemType.quit,
-              ),
-            ],
-          ),
+          if (PlatformProvidedMenuItem.hasMenu(
+            PlatformProvidedMenuItemType.quit,
+          ))
+            const PlatformMenuItemGroup(
+              members: [
+                PlatformProvidedMenuItem(
+                  type: PlatformProvidedMenuItemType.quit,
+                ),
+              ],
+            ),
         ],
       ),
       PlatformMenu(
