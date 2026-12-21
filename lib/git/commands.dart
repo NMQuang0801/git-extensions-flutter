@@ -128,18 +128,45 @@ class Commands {
 
   static List<String> checkoutBranch(String name) => ['checkout', name];
 
-  static List<String> createBranch(String name, {bool checkout = true}) =>
+  static List<String> createBranch(
+    String name, {
+    bool checkout = true,
+    String? startPoint,
+  }) =>
       checkout
-          ? ['checkout', '-b', name]
-          : ['branch', name];
+          ? [
+              'checkout',
+              '-b',
+              name,
+              if (startPoint != null) startPoint,
+            ]
+          : [
+              'branch',
+              name,
+              if (startPoint != null) startPoint,
+            ];
 
-  static List<String> fetch({String? remote}) => [
+  static List<String> fetch({
+    String? remote,
+    bool all = false,
+    bool prune = false,
+  }) =>
+      [
         'fetch',
-        if (remote != null) remote,
+        if (all) '--all',
+        if (prune) '--prune',
+        if (!all && remote != null) remote,
       ];
 
-  static List<String> pull({String? remote, String? branch}) => [
+  static List<String> pull({
+    String? remote,
+    String? branch,
+    bool? rebase,
+  }) =>
+      [
         'pull',
+        if (rebase == true) '--rebase',
+        if (rebase == false) '--no-rebase',
         if (remote != null) remote,
         if (branch != null) branch,
       ];
@@ -264,11 +291,37 @@ class Commands {
   static List<String> renameBranch(String oldName, String newName) =>
       ['branch', '-m', oldName, newName];
 
-  static List<String> createTag(String name, {String? message}) => [
+  static List<String> createTag(
+    String name, {
+    String? message,
+    String? revision,
+  }) =>
+      [
         'tag',
-        if (message != null && message.isNotEmpty) ...['-a', name, '-m', message],
+        if (message != null && message.isNotEmpty) ...[
+          '-a',
+          name,
+          '-m',
+          message,
+        ],
         if (message == null || message.isEmpty) name,
+        if (revision != null) revision,
       ];
+
+  static List<String> forceBranch(String name, String revision) =>
+      ['branch', '-f', name, revision];
+
+  static List<String> revert(String sha) => ['revert', '--no-edit', sha];
+
+  static List<String> archiveZip(String revision, String outputPath) => [
+        'archive',
+        '--format=zip',
+        '-o',
+        outputPath,
+        revision,
+      ];
+
+  static List<String> resetHardHead() => const ['reset', '--hard', 'HEAD'];
 
   static List<String> deleteTag(String name) => ['tag', '-d', name];
 

@@ -58,11 +58,19 @@ void main() {
   test('fetch pull push remotes', () {
     expect(Commands.fetch(), ['fetch']);
     expect(Commands.fetch(remote: 'origin'), ['fetch', 'origin']);
+    expect(Commands.fetch(all: true), ['fetch', '--all']);
+    expect(Commands.fetch(all: true, prune: true), [
+      'fetch',
+      '--all',
+      '--prune',
+    ]);
     expect(Commands.pull(remote: 'origin', branch: 'master'), [
       'pull',
       'origin',
       'master',
     ]);
+    expect(Commands.pull(rebase: true), ['pull', '--rebase']);
+    expect(Commands.pull(rebase: false), ['pull', '--no-rebase']);
     expect(Commands.push(forceWithLease: true), ['push', '--force-with-lease']);
     expect(Commands.remoteAdd('origin', 'https://example.com/r.git'), [
       'remote',
@@ -86,6 +94,25 @@ void main() {
       '--name-status',
       '-M',
       '--cached',
+    ]);
+  });
+
+  test('branch start point, revert, archive, and hard reset', () {
+    expect(
+      Commands.createBranch('topic', startPoint: 'abc123'),
+      ['checkout', '-b', 'topic', 'abc123'],
+    );
+    expect(Commands.revert('abc123'), ['revert', '--no-edit', 'abc123']);
+    expect(
+      Commands.archiveZip('abc123', 'out.zip'),
+      ['archive', '--format=zip', '-o', 'out.zip', 'abc123'],
+    );
+    expect(Commands.resetHardHead(), ['reset', '--hard', 'HEAD']);
+    expect(Commands.forceBranch('main', 'abc123'), [
+      'branch',
+      '-f',
+      'main',
+      'abc123',
     ]);
   });
 }

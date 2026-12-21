@@ -5,7 +5,11 @@ import '../../state/repo_controller.dart';
 import 'conflict_dialog.dart';
 
 /// BOUNDARY: extra repo commands (tag/reset/cherry-pick/branch delete).
-Future<void> showCreateTagDialog(BuildContext context, WidgetRef ref) async {
+Future<void> showCreateTagDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  String? revision,
+}) async {
   final name = TextEditingController();
   final message = TextEditingController();
   final ok = await showDialog<bool>(
@@ -32,14 +36,20 @@ Future<void> showCreateTagDialog(BuildContext context, WidgetRef ref) async {
     await ref.read(repoControllerProvider).module!.createTag(
           name.text.trim(),
           message: message.text.trim().isEmpty ? null : message.text.trim(),
+          revision: revision,
         );
   }, 'Create tag failed');
 }
 
-Future<void> showResetDialog(BuildContext context, WidgetRef ref) async {
+Future<void> showResetDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  String? revision,
+}) async {
   final selected = ref.read(repoControllerProvider).selected;
   final rev = TextEditingController(
-    text: selected == null || selected.isArtificial ? 'HEAD' : selected.id.sha,
+    text: revision ??
+        (selected == null || selected.isArtificial ? 'HEAD' : selected.id.sha),
   );
   var mode = 'mixed';
   final ok = await showDialog<bool>(
@@ -101,9 +111,13 @@ Future<void> checkoutSelectedRevision(BuildContext context, WidgetRef ref) async
   }, 'Checkout revision failed');
 }
 
-Future<void> showDeleteBranchDialog(BuildContext context, WidgetRef ref) async {
+Future<void> showDeleteBranchDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  String? branchName,
+}) async {
   final current = ref.read(repoControllerProvider).currentBranch;
-  final name = TextEditingController();
+  final name = TextEditingController(text: branchName ?? '');
   var force = false;
   final ok = await showDialog<bool>(
     context: context,

@@ -201,20 +201,35 @@ class GitModule {
     );
   }
 
-  Future<void> createBranch(String name, {bool checkout = true}) async {
+  Future<void> createBranch(
+    String name, {
+    bool checkout = true,
+    String? startPoint,
+  }) async {
     await executable.execute(
-      Commands.createBranch(name, checkout: checkout),
+      Commands.createBranch(name, checkout: checkout, startPoint: startPoint),
       throwOnError: true,
     );
   }
 
-  Future<void> fetch({String? remote}) async {
-    await executable.execute(Commands.fetch(remote: remote), throwOnError: true);
+  Future<void> fetch({
+    String? remote,
+    bool all = false,
+    bool prune = false,
+  }) async {
+    await executable.execute(
+      Commands.fetch(remote: remote, all: all, prune: prune),
+      throwOnError: true,
+    );
   }
 
-  Future<void> pull({String? remote, String? branch}) async {
+  Future<void> pull({
+    String? remote,
+    String? branch,
+    bool? rebase,
+  }) async {
     await executable.execute(
-      Commands.pull(remote: remote, branch: branch),
+      Commands.pull(remote: remote, branch: branch, rebase: rebase),
       throwOnError: true,
     );
   }
@@ -360,11 +375,37 @@ class GitModule {
     );
   }
 
-  Future<void> createTag(String name, {String? message}) async {
+  Future<void> createTag(
+    String name, {
+    String? message,
+    String? revision,
+  }) async {
     await executable.execute(
-      Commands.createTag(name, message: message),
+      Commands.createTag(name, message: message, revision: revision),
       throwOnError: true,
     );
+  }
+
+  Future<void> forceBranch(String name, String revision) async {
+    await executable.execute(
+      Commands.forceBranch(name, revision),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> revert(String sha) async {
+    await executable.execute(Commands.revert(sha), throwOnError: true);
+  }
+
+  Future<void> archiveZip(String revision, String outputPath) async {
+    await executable.execute(
+      Commands.archiveZip(revision, outputPath),
+      throwOnError: true,
+    );
+  }
+
+  Future<void> resetHardHead() async {
+    await executable.execute(Commands.resetHardHead(), throwOnError: true);
   }
 
   Future<void> deleteTag(String name) async {

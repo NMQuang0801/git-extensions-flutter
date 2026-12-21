@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/artificial_change_counts.dart';
 import '../domain/conflict_file.dart';
 import '../domain/git_item_status.dart';
 import '../domain/git_ref.dart';
@@ -28,6 +29,7 @@ class RepoState {
     this.conflicts = const [],
     this.currentBranch,
     this.selectedId,
+    this.selectedRefName,
     this.filter = '',
     this.busy = false,
     this.error,
@@ -43,6 +45,7 @@ class RepoState {
   final List<ConflictFile> conflicts;
   final String? currentBranch;
   final ObjectId? selectedId;
+  final String? selectedRefName;
   final String filter;
   final bool busy;
   final String? error;
@@ -50,6 +53,12 @@ class RepoState {
   bool get isOpen => module != null;
 
   int get changeCount => status.length;
+
+  ArtificialChangeCounts get workTreeCounts =>
+      ArtificialChangeCounts.fromStatus(status, index: false);
+
+  ArtificialChangeCounts get indexCounts =>
+      ArtificialChangeCounts.fromStatus(status, index: true);
 
   bool get hasConflicts => conflicts.isNotEmpty;
 
@@ -87,12 +96,14 @@ class RepoState {
     List<ConflictFile>? conflicts,
     String? currentBranch,
     ObjectId? selectedId,
+    String? selectedRefName,
     String? filter,
     bool? busy,
     String? error,
     bool clearModule = false,
     bool clearError = false,
     bool clearSelected = false,
+    bool clearSelectedRef = false,
   }) {
     return RepoState(
       gitPath: gitPath ?? this.gitPath,
@@ -105,6 +116,8 @@ class RepoState {
       conflicts: conflicts ?? this.conflicts,
       currentBranch: currentBranch ?? this.currentBranch,
       selectedId: clearSelected ? null : (selectedId ?? this.selectedId),
+      selectedRefName:
+          clearSelectedRef ? null : (selectedRefName ?? this.selectedRefName),
       filter: filter ?? this.filter,
       busy: busy ?? this.busy,
       error: clearError ? null : (error ?? this.error),
@@ -268,6 +281,10 @@ class RepoController extends Notifier<RepoState> {
 
   void selectRevision(ObjectId id) {
     state = state.copyWith(selectedId: id);
+  }
+
+  void selectRef(String name) {
+    state = state.copyWith(selectedRefName: name);
   }
 
   void setFilter(String value) {

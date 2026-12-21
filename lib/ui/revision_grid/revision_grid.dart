@@ -2,8 +2,10 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/artificial_change_counts.dart';
 import '../../domain/git_revision.dart';
 import '../../state/repo_controller.dart';
+import '../menus/revision_context_menu.dart';
 import '../util/avatar_initials.dart';
 import '../util/relative_time.dart';
 import 'revision_graph.dart';
@@ -69,9 +71,20 @@ class RevisionGrid extends ConsumerWidget {
                       selected: isSelected,
                       graph: layoutBySha[rev.id.sha],
                       graphWidth: graphWidth,
+                      counts: switch (rev.kind) {
+                        RevisionKind.workTree => repo.workTreeCounts,
+                        RevisionKind.stagingArea => repo.indexCounts,
+                        RevisionKind.commit => null,
+                      },
                       onTap: () => ref
                           .read(repoControllerProvider.notifier)
                           .selectRevision(rev.id),
+                      onContextMenu: (pos) => showRevisionContextMenu(
+                        context: context,
+                        ref: ref,
+                        revision: rev,
+                        globalPosition: pos,
+                      ),
                     );
                   },
                 ),
@@ -89,14 +102,18 @@ class _RevisionRow extends StatelessWidget {
     required this.selected,
     required this.graph,
     required this.graphWidth,
+    required this.counts,
     required this.onTap,
+    required this.onContextMenu,
   });
 
   final GitRevision revision;
   final bool selected;
   final GraphRowLayout? graph;
   final double graphWidth;
+  final ArtificialChangeCounts? counts;
   final VoidCallback onTap;
+  final ValueChanged<Offset> onContextMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +121,7 @@ class _RevisionRow extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
+      onSecondaryTapDown: (details) => onContextMenu(details.globalPosition),
       child: Container(
         height: 22,
         color: bg,
@@ -124,7 +142,7 @@ class _RevisionRow extends StatelessWidget {
                       padding: const EdgeInsets.only(right: 4),
                       child: _RefLabel(name),
                     ),
-                  Expanded(
+                  Flexible(
                     child: Text(
                       revision.subject,
                       maxLines: 1,
@@ -137,6 +155,10 @@ class _RevisionRow extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (counts != null) ...[
+                    const SizedBox(width: 8),
+                    _ChangeCountBadges(counts: counts!),
+                  ],
                 ],
               ),
             ),
@@ -179,6 +201,78 @@ class _RevisionRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ChangeCountBadges extends StatelessWidget {
+  const _ChangeCountBadges({required this.counts});
+
+  final ArtificialChangeCounts counts;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!counts.hasChanges) {
+      return const Icon(
+        Icons.check_circle,
+        size: 13,
+        color: Color(0xFF2E8B57),
+        key: Key('artificial-clean'),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (counts.changed > 0)
+          _CountBadge(
+            key: const Key('artificial-changed'),
+            icon: Icons.check,
+            color: const Color(0xFF2E8B57),
+            count: counts.changed,
+          ),
+        if (counts.added > 0)
+          _CountBadge(
+            key: const Key('artificial-added'),
+            icon: Icons.add_circle,
+            color: const Color(0xFF1F8A4C),
+            count: counts.added,
+          ),
+        if (counts.deleted > 0)
+          _CountBadge(
+            key: const Key('artificial-deleted'),
+            icon: Icons.remove_circle,
+            color: const Color(0xFFC0392B),
+            count: counts.deleted,
+          ),
+      ],
+    );
+  }
+}
+
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.count,
+  });
+
+  final IconData icon;
+  final Color color;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 2),
+          Text('$count', style: const TextStyle(fontSize: 12)),
+        ],
       ),
     );
   }

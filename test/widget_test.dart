@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +105,108 @@ void main() {
     expect(find.textContaining('widget-open-commit'), findsWidgets);
     expect(find.text('Working directory'), findsOneWidget);
     expect(find.text('Branches'), findsOneWidget);
+    expect(find.byKey(const Key('artificial-clean')), findsWidgets);
+    expect(find.byKey(const Key('branch-select')), findsOneWidget);
+    expect(find.byKey(const Key('pull-menu')), findsOneWidget);
+    expect(find.byKey(const Key('git-shell')), findsOneWidget);
+  });
+
+  testWidgets('working directory shows changed added and deleted counts',
+      (tester) async {
+    final repo = await tester.runAsync(
+      () => TempGitRepo.create(prefix: 'ge_widget_counts_'),
+    );
+    addTearDown(() async {
+      await tester.runAsync(repo!.dispose);
+    });
+    await tester.runAsync(() async {
+      await repo!.writeFile('keep.txt', 'keep\n');
+      await repo.writeFile('gone.txt', 'gone\n');
+      await repo.commitAll('counts-base');
+      await repo.writeFile('keep.txt', 'changed\n');
+      await repo.writeFile('new.txt', 'new\n');
+      await File('${repo.path}${Platform.pathSeparator}gone.txt').delete();
+    });
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await pumpApp(tester, container);
+    await tester.runAsync(
+      () => container
+          .read(repoControllerProvider.notifier)
+          .openRepository(repo!.path),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const Key('artificial-changed')), findsWidgets);
+    expect(find.byKey(const Key('artificial-added')), findsWidgets);
+    expect(find.byKey(const Key('artificial-deleted')), findsWidgets);
+  });
+
+  testWidgets('pull menu and revision context menu open', (tester) async {
+    final repo = await tester.runAsync(
+      () => TempGitRepo.create(prefix: 'ge_widget_menu_'),
+    );
+    addTearDown(() async {
+      await tester.runAsync(repo!.dispose);
+    });
+    await tester.runAsync(() async {
+      await repo!.writeFile('a.txt', 'a\n');
+      await repo.commitAll('menu-commit');
+    });
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await pumpApp(tester, container);
+    await tester.runAsync(
+      () => container
+          .read(repoControllerProvider.notifier)
+          .openRepository(repo!.path),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.tap(find.byKey(const Key('pull-menu')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Open pull dialog…'), findsOneWidget);
+    expect(find.text('Pull - merge'), findsOneWidget);
+    expect(find.text('Pull - rebase'), findsOneWidget);
+    expect(find.text('Fetch all'), findsOneWidget);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.byKey(const Key('branch-select')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Checkout branch…'), findsWidgets);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(
+      find.textContaining('menu-commit'),
+      buttons: kSecondaryButton,
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Cherry pick this commit…'), findsOneWidget);
+    expect(find.text('Create new branch here…'), findsOneWidget);
   });
 
   testWidgets('opening empty repo does not show error bar', (tester) async {

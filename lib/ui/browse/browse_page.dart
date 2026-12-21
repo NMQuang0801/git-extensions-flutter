@@ -6,11 +6,14 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/git_ref.dart';
 import '../../state/app_theme.dart';
+import '../../state/pull_settings.dart';
 import '../../state/recent_repos.dart';
 import '../../state/repo_controller.dart';
 import '../details/commit_details_panel.dart';
 import '../dialogs/branch_dialogs.dart';
+import '../dialogs/checkout_dialog.dart';
 import '../dialogs/clone_init_dialogs.dart';
 import '../dialogs/commit_dialog.dart';
 import '../dialogs/conflict_dialog.dart';
@@ -21,7 +24,9 @@ import '../dialogs/repo_command_dialogs.dart';
 import '../dialogs/stash_dialogs.dart';
 import '../left_panel/repo_objects_tree.dart';
 import '../revision_grid/revision_grid.dart';
+import '../util/context_menu.dart';
 import '../util/folder_picker.dart';
+import '../util/git_shell_launcher.dart';
 
 /// BOUNDARY: FormBrowse shell — layout + toolbar + hotkey wiring ONLY.
 /// Do not put git parse / Process here.
@@ -96,20 +101,38 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
               ),
             _GeToolStrip(
               path: repo.module?.workingDir,
+              gitPath: repo.gitPath,
               branch: repo.currentBranch,
+              branches: repo.refs
+                  .where((r) => r.kind == GitRefKind.localBranch)
+                  .map((r) => r.shortName)
+                  .toList(),
               changeCount: repo.changeCount,
               hasConflicts: repo.hasConflicts,
               filterController: _filter,
               enabled: repo.isOpen,
               busy: repo.busy,
+              pullDefault: ref.watch(pullSettingsProvider).value ??
+                  PullDefaultAction.dialog,
               onFilter: (v) =>
                   ref.read(repoControllerProvider.notifier).setFilter(v),
               onOpen: _openFolder,
               onCommit: () => showCommitDialog(context, ref),
               onFetch: () => runFetch(context, ref),
-              onPull: () => runPull(context, ref),
+              onPull: () => _runDefaultPull(),
+              onPullDialog: () => runPull(context, ref),
+              onPullMerge: () => runPullMerge(context, ref),
+              onPullRebase: () => runPullRebase(context, ref),
+              onFetchAll: () => runFetchAll(context, ref),
+              onFetchPruneAll: () => runFetchPruneAll(context, ref),
+              onSetPullDefault: (action) =>
+                  ref.read(pullSettingsProvider.notifier).setAction(action),
               onPush: () => runPush(context, ref),
               onCreateBranch: () => showCreateBranchDialog(context, ref),
+              onCheckoutBranch: (name) => checkoutBranch(context, ref, name),
+              onCheckoutDialog: () => showCheckoutBranchDialog(context, ref),
+              onOpenGitBash: () => _openGitShell(bash: true),
+              onOpenGitCmd: () => _openGitShell(bash: false),
               onMerge: () => showMergeDialog(context, ref),
               onRebase: () => showRebaseDialog(context, ref),
               onStash: () => showStashPushDialog(context, ref),
@@ -302,6 +325,19 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
     }
     if (!repo.isOpen) return KeyEventResult.ignored;
 
+    if (meta && event.logicalKey == LogicalKeyboardKey.period) {
+      showCheckoutBranchDialog(context, ref);
+      return KeyEventResult.handled;
+    }
+    if (meta && event.logicalKey == LogicalKeyboardKey.keyB) {
+      showCreateBranchDialog(context, ref);
+      return KeyEventResult.handled;
+    }
+    if (meta && event.logicalKey == LogicalKeyboardKey.keyG) {
+      _openGitShell(bash: true);
+      return KeyEventResult.handled;
+    }
+
     if (meta && event.logicalKey == LogicalKeyboardKey.keyR) {
       ref.read(repoControllerProvider.notifier).refreshAfterMutation();
       return KeyEventResult.handled;
@@ -325,6 +361,52 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  Future<void> _runDefaultPull() async {
+    final action =
+        ref.read(pullSettingsProvider).value ?? PullDefaultAction.dialog;
+    switch (action) {
+      case PullDefaultAction.dialog:
+        await runPull(context, ref);
+      case PullDefaultAction.merge:
+        await runPullMerge(context, ref);
+      case PullDefaultAction.rebase:
+        await runPullRebase(context, ref);
+    }
+  }
+
+  Future<void> _openGitShell({required bool bash}) async {
+    final repo = ref.read(repoControllerProvider);
+    final gitPath = repo.gitPath;
+    final work = repo.module?.workingDir;
+    if (gitPath == null || work == null) return;
+    try {
+      if (Platform.isWindows && bash) {
+        await GitShellLauncher.openGitBash(
+          gitPath: gitPath,
+          workingDir: work,
+        );
+      } else if (Platform.isWindows) {
+        await GitShellLauncher.openGitCmd(
+          gitPath: gitPath,
+          workingDir: work,
+        );
+      } else {
+        await GitShellLauncher.openSystemTerminal(workingDir: work);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      await displayInfoBar(
+        context,
+        builder: (ctx, close) => InfoBar(
+          title: const Text('Could not open Git shell'),
+          content: Text('$e'),
+          severity: InfoBarSeverity.error,
+          onClose: close,
+        ),
+      );
+    }
   }
 
   Future<void> _openFolder() async {
@@ -472,19 +554,32 @@ class _GeMenuBar extends StatelessWidget {
 class _GeToolStrip extends StatelessWidget {
   const _GeToolStrip({
     required this.path,
+    required this.gitPath,
     required this.branch,
+    required this.branches,
     required this.changeCount,
     required this.hasConflicts,
     required this.filterController,
     required this.enabled,
     required this.busy,
+    required this.pullDefault,
     required this.onFilter,
     required this.onOpen,
     required this.onCommit,
     required this.onFetch,
     required this.onPull,
+    required this.onPullDialog,
+    required this.onPullMerge,
+    required this.onPullRebase,
+    required this.onFetchAll,
+    required this.onFetchPruneAll,
+    required this.onSetPullDefault,
     required this.onPush,
     required this.onCreateBranch,
+    required this.onCheckoutBranch,
+    required this.onCheckoutDialog,
+    required this.onOpenGitBash,
+    required this.onOpenGitCmd,
     required this.onMerge,
     required this.onRebase,
     required this.onStash,
@@ -493,19 +588,32 @@ class _GeToolStrip extends StatelessWidget {
   });
 
   final String? path;
+  final String? gitPath;
   final String? branch;
+  final List<String> branches;
   final int changeCount;
   final bool hasConflicts;
   final TextEditingController filterController;
   final bool enabled;
   final bool busy;
+  final PullDefaultAction pullDefault;
   final ValueChanged<String> onFilter;
   final VoidCallback onOpen;
   final VoidCallback onCommit;
   final VoidCallback onFetch;
   final VoidCallback onPull;
+  final VoidCallback onPullDialog;
+  final VoidCallback onPullMerge;
+  final VoidCallback onPullRebase;
+  final VoidCallback onFetchAll;
+  final VoidCallback onFetchPruneAll;
+  final ValueChanged<PullDefaultAction> onSetPullDefault;
   final VoidCallback onPush;
   final VoidCallback onCreateBranch;
+  final ValueChanged<String> onCheckoutBranch;
+  final VoidCallback onCheckoutDialog;
+  final VoidCallback onOpenGitBash;
+  final VoidCallback onOpenGitCmd;
   final VoidCallback onMerge;
   final VoidCallback onRebase;
   final VoidCallback onStash;
@@ -546,14 +654,18 @@ class _GeToolStrip extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.call_split, size: 14, color: Color(0xFF2E86C1)),
-                const SizedBox(width: 4),
-                Text(
-                  branch ?? '',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+                _BranchSelectButton(
+                  enabled: enabled,
+                  branch: branch,
+                  branches: branches,
+                  onCheckoutDialog: onCheckoutDialog,
+                  onCheckoutBranch: onCheckoutBranch,
+                ),
+                const SizedBox(width: 8),
+                _GitShellButton(
+                  enabled: enabled && path != null && gitPath != null,
+                  onOpenGitBash: onOpenGitBash,
+                  onOpenGitCmd: onOpenGitCmd,
                 ),
               ],
             ),
@@ -576,10 +688,17 @@ class _GeToolStrip extends StatelessWidget {
                   label: 'Commit ($changeCount)',
                   onPressed: enabled ? onCommit : null,
                 ),
-                _GeToolButton(
-                  icon: Icons.download,
-                  label: 'Pull',
-                  onPressed: enabled ? onPull : null,
+                _PullSplitButton(
+                  enabled: enabled,
+                  pullDefault: pullDefault,
+                  onPull: onPull,
+                  onPullDialog: onPullDialog,
+                  onPullMerge: onPullMerge,
+                  onPullRebase: onPullRebase,
+                  onFetch: onFetch,
+                  onFetchAll: onFetchAll,
+                  onFetchPruneAll: onFetchPruneAll,
+                  onSetPullDefault: onSetPullDefault,
                 ),
                 _GeToolButton(
                   icon: Icons.upload,
@@ -650,8 +769,275 @@ class _GeToolStrip extends StatelessWidget {
       );
 }
 
+class _BranchSelectButton extends StatelessWidget {
+  const _BranchSelectButton({
+    required this.enabled,
+    required this.branch,
+    required this.branches,
+    required this.onCheckoutDialog,
+    required this.onCheckoutBranch,
+  });
+
+  final bool enabled;
+  final String? branch;
+  final List<String> branches;
+  final VoidCallback onCheckoutDialog;
+  final ValueChanged<String> onCheckoutBranch;
+
+  @override
+  Widget build(BuildContext context) {
+    return HoverButton(
+      key: const Key('branch-select'),
+      onPressed: enabled
+          ? () {
+              final box = context.findRenderObject() as RenderBox?;
+              final pos = box?.localToGlobal(Offset.zero) ?? Offset.zero;
+              showGeContextMenu(
+                context: context,
+                globalPosition: pos + const Offset(0, 24),
+                itemsBuilder: (menuContext) => [
+                  geMenuItem(
+                    menuContext: menuContext,
+                    label: 'Checkout branch…',
+                    shortcut: 'Ctrl+.',
+                    onPressed: onCheckoutDialog,
+                  ),
+                  const MenuFlyoutSeparator(),
+                  for (final name in branches)
+                    MenuFlyoutItem(
+                      leading: name == branch
+                          ? const Icon(Icons.check, size: 14)
+                          : const SizedBox(width: 14),
+                      text: Text(name),
+                      onPressed: () {
+                        onCheckoutBranch(name);
+                      },
+                    ),
+                ],
+              );
+            }
+          : null,
+      builder: (context, states) {
+        return Row(
+          children: [
+            Icon(
+              Icons.call_split,
+              size: 14,
+              color: enabled
+                  ? const Color(0xFF2E86C1)
+                  : const Color(0xFFAAAAAA),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              branch ?? '',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: enabled
+                    ? const Color(0xFF222222)
+                    : const Color(0xFFAAAAAA),
+              ),
+            ),
+            Icon(
+              Icons.arrow_drop_down,
+              size: 16,
+              color: enabled
+                  ? const Color(0xFF333333)
+                  : const Color(0xFFAAAAAA),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PullSplitButton extends StatelessWidget {
+  const _PullSplitButton({
+    required this.enabled,
+    required this.pullDefault,
+    required this.onPull,
+    required this.onPullDialog,
+    required this.onPullMerge,
+    required this.onPullRebase,
+    required this.onFetch,
+    required this.onFetchAll,
+    required this.onFetchPruneAll,
+    required this.onSetPullDefault,
+  });
+
+  final bool enabled;
+  final PullDefaultAction pullDefault;
+  final VoidCallback onPull;
+  final VoidCallback onPullDialog;
+  final VoidCallback onPullMerge;
+  final VoidCallback onPullRebase;
+  final VoidCallback onFetch;
+  final VoidCallback onFetchAll;
+  final VoidCallback onFetchPruneAll;
+  final ValueChanged<PullDefaultAction> onSetPullDefault;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _GeToolButton(
+          icon: Icons.download,
+          label: 'Pull',
+          onPressed: enabled ? onPull : null,
+        ),
+        HoverButton(
+          key: const Key('pull-menu'),
+          onPressed: enabled
+              ? () {
+                  final box = context.findRenderObject() as RenderBox?;
+                  final pos = box?.localToGlobal(Offset.zero) ?? Offset.zero;
+                  showGeContextMenu(
+                    context: context,
+                    globalPosition: pos + const Offset(0, 22),
+                    itemsBuilder: (menuContext) => [
+                      geMenuItem(
+                        menuContext: menuContext,
+                        label: 'Open pull dialog…',
+                        shortcut: 'Ctrl+Down',
+                        onPressed: onPullDialog,
+                      ),
+                      const MenuFlyoutSeparator(),
+                      geMenuItem(
+                        menuContext: menuContext,
+                        label: 'Pull - merge',
+                        onPressed: onPullMerge,
+                      ),
+                      geMenuItem(
+                        menuContext: menuContext,
+                        label: 'Pull - rebase',
+                        onPressed: onPullRebase,
+                      ),
+                      geMenuItem(
+                        menuContext: menuContext,
+                        label: 'Fetch',
+                        onPressed: onFetch,
+                      ),
+                      geMenuItem(
+                        menuContext: menuContext,
+                        label: 'Fetch all',
+                        onPressed: onFetchAll,
+                      ),
+                      geMenuItem(
+                        menuContext: menuContext,
+                        label: 'Fetch and prune all',
+                        onPressed: onFetchPruneAll,
+                      ),
+                      const MenuFlyoutSeparator(),
+                      MenuFlyoutSubItem(
+                        text: const Text('Set default Pull button action'),
+                        items: (_) => [
+                          RadioMenuFlyoutItem<PullDefaultAction>(
+                            text: const Text('Open pull dialog'),
+                            value: PullDefaultAction.dialog,
+                            groupValue: pullDefault,
+                            onChanged: onSetPullDefault,
+                          ),
+                          RadioMenuFlyoutItem<PullDefaultAction>(
+                            text: const Text('Pull - merge'),
+                            value: PullDefaultAction.merge,
+                            groupValue: pullDefault,
+                            onChanged: onSetPullDefault,
+                          ),
+                          RadioMenuFlyoutItem<PullDefaultAction>(
+                            text: const Text('Pull - rebase'),
+                            value: PullDefaultAction.rebase,
+                            groupValue: pullDefault,
+                            onChanged: onSetPullDefault,
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                }
+              : null,
+          builder: (context, states) {
+            return Icon(
+              Icons.arrow_drop_down,
+              size: 16,
+              color: enabled
+                  ? const Color(0xFF333333)
+                  : const Color(0xFFAAAAAA),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _GitShellButton extends StatelessWidget {
+  const _GitShellButton({
+    required this.enabled,
+    required this.onOpenGitBash,
+    required this.onOpenGitCmd,
+  });
+
+  final bool enabled;
+  final VoidCallback onOpenGitBash;
+  final VoidCallback onOpenGitCmd;
+
+  @override
+  Widget build(BuildContext context) {
+    final windows = !kIsWeb && Platform.isWindows;
+    return Row(
+      children: [
+        _GeToolButton(
+          key: const Key('git-shell'),
+          icon: Icons.terminal,
+          label: windows ? 'Git Bash' : 'Terminal',
+          onPressed: enabled ? onOpenGitBash : null,
+        ),
+        if (windows)
+          HoverButton(
+            key: const Key('git-shell-menu'),
+            onPressed: enabled
+                ? () {
+                    final box = context.findRenderObject() as RenderBox?;
+                    final pos =
+                        box?.localToGlobal(Offset.zero) ?? Offset.zero;
+                    showGeContextMenu(
+                      context: context,
+                      globalPosition: pos + const Offset(0, 22),
+                      itemsBuilder: (menuContext) => [
+                        geMenuItem(
+                          menuContext: menuContext,
+                          label: 'Git Bash',
+                          shortcut: 'Ctrl+G',
+                          onPressed: onOpenGitBash,
+                        ),
+                        geMenuItem(
+                          menuContext: menuContext,
+                          label: 'Git CMD',
+                          onPressed: onOpenGitCmd,
+                        ),
+                      ],
+                    );
+                  }
+                : null,
+            builder: (context, states) {
+              return Icon(
+                Icons.arrow_drop_down,
+                size: 16,
+                color: enabled
+                    ? const Color(0xFF333333)
+                    : const Color(0xFFAAAAAA),
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
 class _GeToolButton extends StatelessWidget {
   const _GeToolButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onPressed,

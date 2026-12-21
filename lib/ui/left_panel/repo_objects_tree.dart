@@ -5,8 +5,11 @@ import '../../domain/git_ref.dart';
 import '../../domain/git_submodule.dart';
 import '../../state/repo_controller.dart';
 import '../dialogs/branch_dialogs.dart';
+import '../dialogs/merge_rebase_dialogs.dart';
+import '../dialogs/repo_command_dialogs.dart';
 import '../dialogs/stash_dialogs.dart';
 import '../dialogs/submodule_dialogs.dart';
+import '../util/context_menu.dart';
 
 /// BOUNDARY: left tree UI only.
 /// Wrong refs → RefParser; stashes → StashParser; submodules → SubmoduleParser.
@@ -35,8 +38,16 @@ class RepoObjectsTree extends ConsumerWidget {
             for (final b in locals)
               _RefTile(
                 label: '${b.shortName}${b.aheadBehindLabel}',
-                selected: b.isHead || b.shortName == repo.currentBranch,
+                selected: b.isHead ||
+                    b.shortName == repo.currentBranch ||
+                    b.shortName == repo.selectedRefName,
                 onPressed: () => checkoutBranch(context, ref, b.shortName),
+                onContextMenu: (pos) => _showBranchMenu(
+                  context,
+                  ref,
+                  pos,
+                  b.shortName,
+                ),
               ),
           ],
         ),
@@ -141,6 +152,42 @@ class RepoObjectsTree extends ConsumerWidget {
     );
   }
 
+  static Future<void> _showBranchMenu(
+    BuildContext context,
+    WidgetRef ref,
+    Offset pos,
+    String name,
+  ) {
+    return showGeContextMenu(
+      context: context,
+      globalPosition: pos,
+      itemsBuilder: (menuContext) => [
+        geMenuItem(
+          menuContext: menuContext,
+          label: 'Checkout',
+          onPressed: () => checkoutBranch(context, ref, name),
+        ),
+        geMenuItem(
+          menuContext: menuContext,
+          label: 'Merge into current branch…',
+          onPressed: () => showMergeDialog(context, ref),
+        ),
+        geMenuItem(
+          menuContext: menuContext,
+          label: 'Rename branch…',
+          onPressed: () =>
+              showRenameBranchDialog(context, ref, currentName: name),
+        ),
+        geMenuItem(
+          menuContext: menuContext,
+          label: 'Delete branch…',
+          onPressed: () =>
+              showDeleteBranchDialog(context, ref, branchName: name),
+        ),
+      ],
+    );
+  }
+
   static String _statusMark(SubmoduleStatus s) => switch (s) {
         SubmoduleStatus.uninitialized => '-',
         SubmoduleStatus.conflict => 'U',
@@ -193,15 +240,21 @@ class _RefTile extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onPressed,
+    this.onContextMenu,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onPressed;
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
-    return HoverButton(
+    return GestureDetector(
+      onSecondaryTapDown: onContextMenu == null
+          ? null
+          : (details) => onContextMenu!(details.globalPosition),
+      child: HoverButton(
       onPressed: onPressed,
       builder: (context, states) {
         return Container(
@@ -215,6 +268,7 @@ class _RefTile extends StatelessWidget {
           child: Text(label, style: const TextStyle(fontSize: 12)),
         );
       },
+    ),
     );
   }
 }
