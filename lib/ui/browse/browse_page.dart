@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -52,7 +55,7 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
     final repo = ref.watch(repoControllerProvider);
     final recent = ref.watch(recentReposProvider).value ?? const [];
 
-    return Focus(
+    final page = Focus(
       focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
@@ -60,35 +63,36 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
         padding: EdgeInsets.zero,
         content: Column(
           children: [
-            _GeMenuBar(
-              enabled: repo.isOpen,
-              onOpen: _openFolder,
-              onClone: () => showCloneDialog(context, ref),
-              onInit: () => showInitDialog(context, ref),
-              onCommit: () => showCommitDialog(context, ref),
-              onCreateBranch: () => showCreateBranchDialog(context, ref),
-              onDeleteBranch: () => showDeleteBranchDialog(context, ref),
-              onCreateTag: () => showCreateTagDialog(context, ref),
-              onFetch: () => runFetch(context, ref),
-              onPull: () => runPull(context, ref),
-              onPush: () => runPush(context, ref),
-              onRefresh: () => ref
-                  .read(repoControllerProvider.notifier)
-                  .refreshAfterMutation(),
-              onStash: () => showStashPushDialog(context, ref),
-              onMerge: () => showMergeDialog(context, ref),
-              onRebase: () => showRebaseDialog(context, ref),
-              onReset: () => showResetDialog(context, ref),
-              onCherryPick: () => cherryPickSelected(context, ref),
-              onCheckoutRevision: () =>
-                  checkoutSelectedRevision(context, ref),
-              onConflicts: () => showConflictDialog(context, ref),
-              onFileHistory: () => showFileHistoryDialog(context, ref),
-              onToggleTheme: () =>
-                  ref.read(appThemeProvider.notifier).toggleLightDark(),
-              onCloseRepo: () =>
-                  ref.read(repoControllerProvider.notifier).closeRepository(),
-            ),
+            if (!Platform.isMacOS)
+              _GeMenuBar(
+                enabled: repo.isOpen,
+                onOpen: _openFolder,
+                onClone: () => showCloneDialog(context, ref),
+                onInit: () => showInitDialog(context, ref),
+                onCommit: () => showCommitDialog(context, ref),
+                onCreateBranch: () => showCreateBranchDialog(context, ref),
+                onDeleteBranch: () => showDeleteBranchDialog(context, ref),
+                onCreateTag: () => showCreateTagDialog(context, ref),
+                onFetch: () => runFetch(context, ref),
+                onPull: () => runPull(context, ref),
+                onPush: () => runPush(context, ref),
+                onRefresh: () => ref
+                    .read(repoControllerProvider.notifier)
+                    .refreshAfterMutation(),
+                onStash: () => showStashPushDialog(context, ref),
+                onMerge: () => showMergeDialog(context, ref),
+                onRebase: () => showRebaseDialog(context, ref),
+                onReset: () => showResetDialog(context, ref),
+                onCherryPick: () => cherryPickSelected(context, ref),
+                onCheckoutRevision: () =>
+                    checkoutSelectedRevision(context, ref),
+                onConflicts: () => showConflictDialog(context, ref),
+                onFileHistory: () => showFileHistoryDialog(context, ref),
+                onToggleTheme: () =>
+                    ref.read(appThemeProvider.notifier).toggleLightDark(),
+                onCloseRepo: () =>
+                    ref.read(repoControllerProvider.notifier).closeRepository(),
+              ),
             _GeToolStrip(
               path: repo.module?.workingDir,
               branch: repo.currentBranch,
@@ -157,6 +161,115 @@ class _BrowsePageState extends ConsumerState<BrowsePage> {
         ),
       ),
     );
+
+    if (!Platform.isMacOS) return page;
+
+    return PlatformMenuBar(
+      menus: _macMenus(repo.isOpen),
+      child: page,
+    );
+  }
+
+  List<PlatformMenuItem> _macMenus(bool enabled) {
+    PlatformMenuItem action(String label, VoidCallback? onPressed) =>
+        PlatformMenuItem(
+          label: label,
+          onSelected: onPressed,
+        );
+
+    return [
+      PlatformMenu(
+        label: 'Git Extensions',
+        menus: [
+          if (PlatformProvidedMenuItem.hasMenu(
+            PlatformProvidedMenuItemType.about,
+          ))
+            const PlatformProvidedMenuItem(
+              type: PlatformProvidedMenuItemType.about,
+            ),
+          const PlatformMenuItemGroup(
+            members: [
+              PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.quit,
+              ),
+            ],
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: 'Start',
+        menus: [
+          action('Open repository…', _openFolder),
+          action('Clone repository…', () => showCloneDialog(context, ref)),
+          action('Create new repository…', () => showInitDialog(context, ref)),
+          if (enabled)
+            action(
+              'Close repository',
+              () => ref.read(repoControllerProvider.notifier).closeRepository(),
+            ),
+        ],
+      ),
+      PlatformMenu(
+        label: 'Repository',
+        menus: [
+          action(
+            'Refresh',
+            enabled
+                ? () => ref
+                    .read(repoControllerProvider.notifier)
+                    .refreshAfterMutation()
+                : null,
+          ),
+          action(
+            'File history / Blame…',
+            enabled ? () => showFileHistoryDialog(context, ref) : null,
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: 'Commands',
+        menus: [
+          action(
+            'Commit…',
+            enabled ? () => showCommitDialog(context, ref) : null,
+          ),
+          action('Pull…', enabled ? () => runPull(context, ref) : null),
+          action('Push…', enabled ? () => runPush(context, ref) : null),
+          action('Fetch…', enabled ? () => runFetch(context, ref) : null),
+          action(
+            'Create branch…',
+            enabled ? () => showCreateBranchDialog(context, ref) : null,
+          ),
+          action(
+            'Merge branches…',
+            enabled ? () => showMergeDialog(context, ref) : null,
+          ),
+          action(
+            'Rebase…',
+            enabled ? () => showRebaseDialog(context, ref) : null,
+          ),
+          action(
+            'Stash changes…',
+            enabled ? () => showStashPushDialog(context, ref) : null,
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: 'View',
+        menus: [
+          action(
+            'Toggle light/dark theme',
+            () => ref.read(appThemeProvider.notifier).toggleLightDark(),
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: 'Help',
+        menus: [
+          action('Git Extensions Flutter', () {}),
+        ],
+      ),
+    ];
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -389,44 +502,106 @@ class _GeToolStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFFE8E8E8),
+        color: Color(0xFFF5F5F5),
         border: Border(
-          top: BorderSide(color: Color(0xFFD0D0D0)),
           bottom: BorderSide(color: Color(0xFFD0D0D0)),
         ),
       ),
-      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            path == null
-                ? 'No working directory'
-                : '$path  ▸  ${branch ?? ''}',
-            style: const TextStyle(fontSize: 12),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          SizedBox(
+            height: 26,
+            child: Row(
+              children: [
+                _GeToolButton(
+                  icon: Icons.folder_open,
+                  label: 'Open',
+                  onPressed: onOpen,
+                ),
+                const SizedBox(width: 6),
+                const Icon(Icons.folder, size: 14, color: Color(0xFFC8A000)),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    path ?? 'No working directory',
+                    style: const TextStyle(fontSize: 12),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.call_split, size: 14, color: Color(0xFF2E86C1)),
+                const SizedBox(width: 4),
+                Text(
+                  branch ?? '',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _ToolBtn('Open', onOpen),
-                _ToolBtn('Refresh', enabled ? onRefresh : null),
+                _GeToolButton(
+                  icon: Icons.refresh,
+                  label: 'Refresh',
+                  onPressed: enabled ? onRefresh : null,
+                ),
                 _sep(),
-                _ToolBtn('Commit ($changeCount)', enabled ? onCommit : null),
-                _ToolBtn('Pull', enabled ? onPull : null),
-                _ToolBtn('Push', enabled ? onPush : null),
-                _ToolBtn('Fetch', enabled ? onFetch : null),
+                _GeToolButton(
+                  icon: Icons.check_circle,
+                  iconColor: changeCount > 0
+                      ? const Color(0xFFD4A017)
+                      : const Color(0xFF2E8B57),
+                  label: 'Commit ($changeCount)',
+                  onPressed: enabled ? onCommit : null,
+                ),
+                _GeToolButton(
+                  icon: Icons.download,
+                  label: 'Pull',
+                  onPressed: enabled ? onPull : null,
+                ),
+                _GeToolButton(
+                  icon: Icons.upload,
+                  label: 'Push',
+                  onPressed: enabled ? onPush : null,
+                ),
+                _GeToolButton(
+                  icon: Icons.cloud_download,
+                  label: 'Fetch',
+                  onPressed: enabled ? onFetch : null,
+                ),
                 _sep(),
-                _ToolBtn('Branch', enabled ? onCreateBranch : null),
-                _ToolBtn('Merge', enabled ? onMerge : null),
-                _ToolBtn('Rebase', enabled ? onRebase : null),
-                _ToolBtn('Stash', enabled ? onStash : null),
-                _ToolBtn(
-                  hasConflicts ? 'Conflicts!' : 'Conflicts',
-                  enabled && hasConflicts ? onConflicts : null,
+                _GeToolButton(
+                  icon: Icons.call_split,
+                  label: 'Branch',
+                  onPressed: enabled ? onCreateBranch : null,
+                ),
+                _GeToolButton(
+                  icon: Icons.merge_type,
+                  label: 'Merge',
+                  onPressed: enabled ? onMerge : null,
+                ),
+                _GeToolButton(
+                  icon: Icons.alt_route,
+                  label: 'Rebase',
+                  onPressed: enabled ? onRebase : null,
+                ),
+                _GeToolButton(
+                  icon: Icons.inventory_2_outlined,
+                  label: 'Stash',
+                  onPressed: enabled ? onStash : null,
+                ),
+                _GeToolButton(
+                  icon: Icons.warning_amber,
+                  label: hasConflicts ? 'Conflicts!' : 'Conflicts',
+                  onPressed: enabled && hasConflicts ? onConflicts : null,
                 ),
                 const SizedBox(width: 10),
                 if (busy)
@@ -438,6 +613,7 @@ class _GeToolStrip extends StatelessWidget {
                 const SizedBox(width: 10),
                 SizedBox(
                   width: 200,
+                  height: 26,
                   child: TextBox(
                     controller: filterController,
                     placeholder: 'Filter',
@@ -454,25 +630,62 @@ class _GeToolStrip extends StatelessWidget {
 
   Widget _sep() => Container(
         width: 1,
-        height: 22,
+        height: 20,
         margin: const EdgeInsets.symmetric(horizontal: 6),
         color: const Color(0xFFBDBDBD),
       );
 }
 
-class _ToolBtn extends StatelessWidget {
-  const _ToolBtn(this.label, this.onPressed);
+class _GeToolButton extends StatelessWidget {
+  const _GeToolButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.iconColor,
+  });
 
+  final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
+    final enabled = onPressed != null;
     return Padding(
-      padding: const EdgeInsets.only(right: 4),
-      child: Button(
+      padding: const EdgeInsets.only(right: 2),
+      child: HoverButton(
         onPressed: onPressed,
-        child: Text(label, style: const TextStyle(fontSize: 12)),
+        builder: (context, states) {
+          return Container(
+            height: 24,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            color: states.isHovered && enabled
+                ? const Color(0xFFE1E1E1)
+                : const Color(0x00000000),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: enabled
+                      ? (iconColor ?? const Color(0xFF333333))
+                      : const Color(0xFFAAAAAA),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: enabled
+                        ? const Color(0xFF222222)
+                        : const Color(0xFFAAAAAA),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

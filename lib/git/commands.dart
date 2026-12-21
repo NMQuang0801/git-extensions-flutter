@@ -56,12 +56,29 @@ class Commands {
         sha,
       ];
 
+  static List<String> commitNameStatus(String sha) => [
+        'show',
+        '--name-status',
+        '--format=',
+        '-M',
+        sha,
+      ];
+
+  static List<String> commitPatch(String sha, {String? path}) => [
+        'show',
+        '--format=',
+        '--unified=3',
+        '-M',
+        sha,
+        if (path != null) ...['--', path],
+      ];
+
   static List<String> diffNameStatus({
     String? from,
     String? to,
     bool cached = false,
   }) {
-    final args = <String>['diff', '--name-status'];
+    final args = <String>['diff', '--name-status', '-M'];
     if (cached) args.add('--cached');
     if (from != null) args.add(from);
     if (to != null) args.add(to);

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,8 +40,10 @@ void main() {
     expect(find.text('Open repository'), findsOneWidget);
     expect(find.text('Clone repository'), findsOneWidget);
     expect(find.text('Create new repository'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
-    expect(find.text('Commands'), findsOneWidget);
+    if (!Platform.isMacOS) {
+      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('Commands'), findsOneWidget);
+    }
     expect(find.text('No recent repositories'), findsOneWidget);
   });
 
@@ -89,6 +93,12 @@ void main() {
           .openRepository(repo!.path),
     );
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     final state = container.read(repoControllerProvider);
     expect(state.error, isNull, reason: state.error);
@@ -116,6 +126,12 @@ void main() {
           .openRepository(dir!.path),
     );
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     final state = container.read(repoControllerProvider);
     expect(state.error, isNull, reason: state.error);

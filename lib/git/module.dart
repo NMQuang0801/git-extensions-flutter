@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../domain/blame_line.dart';
+import '../domain/changed_file.dart';
 import '../domain/conflict_file.dart';
 import '../domain/git_item_status.dart';
 import '../domain/git_ref.dart';
@@ -11,6 +12,7 @@ import 'commands.dart';
 import 'executable.dart';
 import 'parsers/blame_parser.dart';
 import 'parsers/conflict_parser.dart';
+import 'parsers/name_status_parser.dart';
 import 'parsers/ref_parser.dart';
 import 'parsers/revision_log_parser.dart';
 import 'parsers/stash_parser.dart';
@@ -102,17 +104,74 @@ class GitModule {
 
   Future<String> diffForSelection({
     required GitRevision revision,
+    String? path,
   }) async {
     switch (revision.kind) {
       case RevisionKind.workTree:
-        return executable.getOutput(Commands.diffUnified());
+        if (path != null) {
+          final status = await loadStatus();
+          final untracked = status.any(
+            (s) => s.path == path && s.state == GitItemState.untracked,
+          );
+          if (untracked) return _untrackedPatch(path);
+        }
+        return executable.getOutput(Commands.diffUnified(path: path));
       case RevisionKind.stagingArea:
-        return executable.getOutput(Commands.diffUnified(cached: true));
+        return executable.getOutput(
+          Commands.diffUnified(cached: true, path: path),
+        );
       case RevisionKind.commit:
         return executable.getOutput(
-          Commands.showStat(revision.id.sha),
+          Commands.commitPatch(revision.id.sha, path: path),
         );
     }
+  }
+
+  Future<List<ChangedFile>> changedFiles(GitRevision revision) async {
+    switch (revision.kind) {
+      case RevisionKind.workTree:
+        final tracked = NameStatusParser.parse(
+          await executable.getOutput(Commands.diffNameStatus()),
+        );
+        final status = await loadStatus();
+        final seen = tracked.map((f) => f.path).toSet();
+        final extra = status
+            .where(
+              (s) =>
+                  s.state == GitItemState.untracked && !seen.contains(s.path),
+            )
+            .map((s) => ChangedFile(path: s.path, status: '?'))
+            .toList();
+        return [...tracked, ...extra];
+      case RevisionKind.stagingArea:
+        return NameStatusParser.parse(
+          await executable.getOutput(Commands.diffNameStatus(cached: true)),
+        );
+      case RevisionKind.commit:
+        return NameStatusParser.parse(
+          await executable.getOutput(
+            Commands.commitNameStatus(revision.id.sha),
+          ),
+        );
+    }
+  }
+
+  Future<String> _untrackedPatch(String path) async {
+    final file = File(
+      '$workingDir${Platform.pathSeparator}${path.replaceAll('/', Platform.pathSeparator)}',
+    );
+    if (!await file.exists()) return '';
+    final lines = await file.readAsLines();
+    final buf = StringBuffer()
+      ..writeln('diff --git a/$path b/$path')
+      ..writeln('new file')
+      ..writeln('--- /dev/null')
+      ..writeln('+++ b/$path')
+      ..writeln('@@ -0,0 +1,${lines.length} @@');
+    for (final line in lines) {
+      buf.writeln('+$line');
+    }
+    return buf.toString();
   }
 
   Future<String> fileTree(String treeIsh) =>

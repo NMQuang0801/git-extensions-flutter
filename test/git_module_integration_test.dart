@@ -230,11 +230,39 @@ void main() {
     );
     expect(workDiff, contains('f.txt'));
 
+    final changed = await repo.module.changedFiles(GitRevision.workTree());
+    expect(changed.map((f) => f.path), contains('f.txt'));
+    final fileDiff = await repo.module.diffForSelection(
+      revision: GitRevision.workTree(),
+      path: 'f.txt',
+    );
+    expect(fileDiff, contains('+2'));
+
     final rev = (await repo.module.loadRevisions()).first;
     final body = await repo.module.commitBody(rev.id.sha);
     expect(body, contains('base'));
     final tree = await repo.module.fileTree(rev.id.sha);
     expect(tree, contains('f.txt'));
+    final commitFiles = await repo.module.changedFiles(rev);
+    expect(commitFiles.map((f) => f.path), contains('f.txt'));
+    final commitDiff = await repo.module.diffForSelection(
+      revision: rev,
+      path: 'f.txt',
+    );
+    expect(commitDiff, contains('f.txt'));
+  });
+
+  test('untracked files appear in worktree changed list', () async {
+    await repo.writeFile('tracked.txt', '1\n');
+    await repo.commitAll('base');
+    await repo.writeFile('fresh.txt', 'hello\n');
+    final files = await repo.module.changedFiles(GitRevision.workTree());
+    expect(files.any((f) => f.path == 'fresh.txt' && f.status == '?'), isTrue);
+    final patch = await repo.module.diffForSelection(
+      revision: GitRevision.workTree(),
+      path: 'fresh.txt',
+    );
+    expect(patch, contains('+hello'));
   });
 
   test('rename branch, remotes, fetch pull push', () async {

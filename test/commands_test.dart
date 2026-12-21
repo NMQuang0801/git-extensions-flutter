@@ -71,4 +71,21 @@ void main() {
       'https://example.com/r.git',
     ]);
   });
+
+  test('commit name-status and per-file patch', () {
+    expect(
+      Commands.commitNameStatus('abc'),
+      ['show', '--name-status', '--format=', '-M', 'abc'],
+    );
+    expect(
+      Commands.commitPatch('abc', path: 'a.txt'),
+      ['show', '--format=', '--unified=3', '-M', 'abc', '--', 'a.txt'],
+    );
+    expect(Commands.diffNameStatus(cached: true), [
+      'diff',
+      '--name-status',
+      '-M',
+      '--cached',
+    ]);
+  });
 }
